@@ -1,4 +1,4 @@
-/** Data presensi sekumpulan staff pada rentang tanggal (dimuat sekali, dihitung di memori) + status harian. */
+/** Attendance data for a set of staff over a date range (loaded once, computed in memory) + daily status. */
 import { and, asc, eq, gte, inArray, lt, lte } from "drizzle-orm";
 import { unitFilter } from "../core/auth";
 import { addDays, localHm, maxDay, minDay, startOfDay } from "../core/time";
@@ -16,17 +16,17 @@ const FACE_CODES = new Set(["FACE_MISMATCH", "NO_FACE", "MULTIPLE_FACES", "CHALL
 export type Attempt = typeof attempts.$inferSelect;
 export type Shift = { userId: number; date: string; type: ShiftType };
 export type RangeData = { shifts: Map<string, Shift>; att: Map<string, Record<string, Attendance>>; leave: Map<string, string>; win: WindowMin };
-/** Status yang dihitung "hadir" (termasuk lupa check out). */
+/** Statuses counted as "hadir" (present), including forgotten check-out. */
 export const PRESENT = new Set(["hadir", "telat", "selesai", "tanpa_pulang"]);
 
 export const key = (uid: number, d: string) => `${uid}|${d}`;
 export const hhmm = (d: Date | null | undefined) => (d ? localHm(d) : null);
 export const pct = (a: number, b: number) => (b ? Math.round((1000 * a) / b) / 10 : null);
 
-/** Unit data yang ditampilkan (null = semua): Kepala Unit = unit pilihannya atau semua unitnya; Admin SDM = pilihan (kosong/'all' = semua). */
+/** Units whose data is shown (null = all): Unit Head = the selected unit or all their units; HR Admin = the selection (empty/'all' = all). */
 export const effectiveUnit = (me: User, unit: string | null | undefined): string[] | null => unitFilter(me, unit);
 
-/** Staff aktif (atau semua) di unit tertentu: satu nama unit, daftar unit, atau null = semua unit. */
+/** Active (or all) staff in given units: one unit name, a list of units, or null = all units. */
 export async function staffIn(unit: string | string[] | null, activeOnly = true): Promise<User[]> {
   const conds = [eq(users.role, "staff")];
   if (typeof unit === "string") conds.push(eq(users.unit, unit));
@@ -39,7 +39,7 @@ export async function staffIn(unit: string | string[] | null, activeOnly = true)
     .orderBy(asc(users.name));
 }
 
-/** [start, end] inklusif. */
+/** [start, end] inclusive. */
 export async function loadRange(us: Pick<User, "id">[], start: string, end: string): Promise<RangeData> {
   const data: RangeData = { shifts: new Map(), att: new Map(), leave: new Map(), win: await windowMinutes() };
   const ids = us.map((u) => u.id);
@@ -66,7 +66,7 @@ export async function loadRange(us: Pick<User, "id">[], start: string, end: stri
   return data;
 }
 
-/** Selisih check in terhadap jam mulai & check out terhadap jam selesai shift (menit, negatif = lebih awal). */
+/** Check-in offset from shift start & check-out offset from shift end (minutes, negative = earlier). */
 export function diffsOf(data: RangeData, uid: number, d: string) {
   const sh = data.shifts.get(key(uid, d));
   const rec = data.att.get(key(uid, d)) ?? {};
@@ -81,7 +81,7 @@ export function statusOf(data: RangeData, uid: number, d: string, nowDay: string
   const rec = data.att.get(key(uid, d)) ?? {};
   if (rec.in) {
     if (rec.out) return "selesai";
-    // jendela check out sudah tutup tanpa check out
+    // check-out window already closed without a check-out
     const sh = data.shifts.get(key(uid, d));
     const closed = sh ? Date.now() > windowsOf(d, sh.type.startTime, sh.type.endTime, data.win).outClose.getTime() : d < nowDay;
     if (closed) return "tanpa_pulang";
@@ -96,7 +96,7 @@ export function statusOf(data: RangeData, uid: number, d: string, nowDay: string
 
 export const isLate = (data: RangeData, uid: number, d: string) => (data.att.get(key(uid, d))?.in?.lateMinutes ?? 0) > 0;
 
-/** Percobaan absen terakhir per staff pada tanggal d, hanya jika gagal. */
+/** Last attendance attempt per staff member on date d, only if it failed. */
 export async function failedAttempts(ids: number[], d: string): Promise<Map<number, Attempt>> {
   const last = new Map<number, Attempt>();
   if (!ids.length) return last;
@@ -115,7 +115,7 @@ const scoreOf = (a: Attempt): number | null => {
   return typeof s === "number" ? s : null;
 };
 
-/** [catatan lokasi, catatan wajah] untuk percobaan gagal. */
+/** [location note, face note] for a failed attempt. */
 export function attemptNote(a: Attempt): [string | null, string | null] {
   const code = a.reasonCode;
   if (code === "OUT_OF_RANGE") return [a.distanceM !== null ? `Di luar area · ${Math.round(a.distanceM)} m` : "Di luar area", null];
@@ -175,7 +175,7 @@ export async function buildRows(us: User[], d: string, nowDay: string): Promise<
   const out: DailyRow[] = [];
   for (const u of us) {
     const st = statusOf(data, u.id, d, nowDay, data.att.has(key(u.id, d)) ? null : failed.get(u.id));
-    if (st === "libur") continue; // tidak berjadwal & tidak ada catatan
+    if (st === "libur") continue; // not scheduled & no records
     const rec = data.att.get(key(u.id, d)) ?? {};
     const aIn = rec.in,
       aOut = rec.out;

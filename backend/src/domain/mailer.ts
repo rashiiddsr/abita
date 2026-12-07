@@ -1,15 +1,15 @@
-/** Email lewat SMTP yang diatur di dasbor (Pengaturan → SMTP): kredensial akun baru & atur ulang kata sandi. */
+/** Email via the SMTP configured in the dashboard (Pengaturan → SMTP (Settings → SMTP)): new account credentials & password resets. */
 import { randomInt } from "node:crypto";
 import nodemailer from "nodemailer";
 import { log } from "../common/logger";
 import { settings } from "../core/config";
 import { getSetting } from "../core/settings";
 
-const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; // tanpa karakter mirip (0/O, 1/l)
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; // no look-alike characters (0/O, 1/l)
 
 export class MailError extends Error {}
 
-/** Kata sandi acak yang mudah diketik: huruf besar, kecil, dan angka. */
+/** Random, easy-to-type password: uppercase, lowercase, and digits. */
 export function generatePassword(length = 10): string {
   for (;;) {
     let pw = "";
@@ -31,7 +31,7 @@ export async function smtpConfig() {
 
 type Sender = (to: string, subject: string, text: string, html?: string) => Promise<void>;
 
-/** Bisa diganti di tes (tanpa server SMTP sungguhan). */
+/** Can be replaced in tests (no real SMTP server). */
 export const mail: { send: Sender } = {
   async send(to, subject, text, html) {
     const c = await smtpConfig();
@@ -75,7 +75,7 @@ export async function isConfigured() {
   return !!(c.host && c.sender);
 }
 
-/** Kirim email; pesan galat atau null bila berhasil. */
+/** Send an email; returns an error message, or null on success. */
 export async function trySend(to: string | null | undefined, subject: string, text: string, html?: string): Promise<string | null> {
   if (!to) return "Akun tidak punya email.";
   try {
@@ -86,7 +86,7 @@ export async function trySend(to: string | null | undefined, subject: string, te
   }
 }
 
-// ------------------------------------------------------------------ isi email
+// ------------------------------------------------------------------ email content
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 
@@ -128,7 +128,7 @@ export function credentialsEmail(name: string, login: string, password: string, 
   ];
 }
 
-/** Kata sandi baru dari permintaan "Lupa kata sandi" (bukan reset oleh admin). */
+/** New password from a "Lupa kata sandi" (forgot password) request (not an admin reset). */
 export function forgotPasswordEmail(name: string, login: string, password: string): [string, string, string] {
   return [
     "Kata sandi baru ABiTA",

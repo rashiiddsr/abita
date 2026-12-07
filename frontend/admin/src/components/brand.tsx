@@ -1,9 +1,9 @@
 import { useId } from "react";
 
 /**
- * Logo ABiTA: huruf A di ubin membulat, titik merah = kehadiran/lokasi.
- * `tile` (default) untuk latar terang; `white` untuk latar teal/gelap (sidebar, panel hero).
- * Sumber SVG & ikon: absensi-wajah/brand/.
+ * ABiTA logo: letter A on a rounded tile, red dot = attendance/location.
+ * `tile` (default) for light backgrounds; `white` for teal/dark backgrounds (sidebar, hero panel).
+ * SVG & icon sources: absensi-wajah/brand/.
  */
 export function LogoMark({ size = 44, radius, variant = "tile" }: { size?: number; radius?: number; variant?: "tile" | "white" }) {
   const id = useId();
@@ -25,7 +25,7 @@ export function LogoMark({ size = 44, radius, variant = "tile" }: { size?: numbe
   );
 }
 
-/** Tulisan "ABiTA" dengan huruf i merah. */
+/** The "ABiTA" wordmark with a red letter i. */
 export function Wordmark({ className, onDark }: { className?: string; onDark?: boolean }) {
   return (
     <span className={className} style={{ letterSpacing: "-0.02em" }}>

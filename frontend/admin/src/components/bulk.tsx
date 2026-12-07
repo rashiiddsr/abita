@@ -3,7 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import type { BulkActionResult } from "@/lib/types";
 import { Button, Modal, ModalHead } from "./ui";
 
-/** Baris aksi massal yang menggantikan kolom cari saat ada baris terpilih. */
+/** Bulk action bar that replaces the search field when rows are selected. */
 export function BulkBar({ count, noun, onClear, children }: { count: number; noun: string; onClear: () => void; children: ReactNode }) {
   return (
     <>
@@ -18,7 +18,7 @@ export function BulkBar({ count, noun, onClear, children }: { count: number; nou
   );
 }
 
-/** Ringkasan aksi massal yang sebagian gagal: daftar baris + alasannya. */
+/** Summary of a partially failed bulk action: list of rows + reasons. */
 export function BulkResultModal({ title, result, onClose }: { title: string; result: BulkActionResult; onClose: () => void }) {
   return (
     <Modal open onClose={onClose} width={480}>

@@ -9,7 +9,7 @@ import { Button, Card, Empty, ErrorState, Pager, SearchBox, Select, SelectBox, S
 const PER_PAGE = 20;
 
 
-/** Tab Daftar: jadwal yang berlaku per karyawan, pilih banyak lalu Atur jadwal. */
+/** Daftar (list) tab: current schedule per staff member; multi-select, then Atur jadwal. */
 export function ScheduleIndex({ unit, canEdit, onAssign }: { unit: string | null; canEdit: boolean; onAssign: (ids: number[]) => void }) {
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("all");

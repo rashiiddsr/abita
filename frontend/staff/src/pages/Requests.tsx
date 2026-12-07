@@ -1,4 +1,4 @@
-/** Daftar pengajuan (izin, sakit, tukar shift) + permintaan tukar dari rekan + detail & aksi. */
+/** Request list (leave, sick leave, shift swap) + swap requests from colleagues + detail & actions. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Info, Paperclip, Plus, Repeat2, RotateCcw, SlidersHorizontal, Thermometer, X } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -181,7 +181,7 @@ function ReqRow({ r, onClick }: { r: Req; onClick: () => void }) {
   );
 }
 
-/** Permintaan tukar dari rekan: Terima / Tolak langsung dari daftar. */
+/** Swap requests from colleagues: "Terima" / "Tolak" (Accept / Reject) right from the list. */
 function Incoming({ s, onDone }: { s: Swap; onDone: () => void }) {
   const toast = useToast();
   const [ask, setAsk] = useState<boolean | null>(null);
@@ -265,7 +265,7 @@ function FilterSheet({ open, status, period, onClose, onApply }: { open: boolean
   );
 }
 
-/** Detail satu pengajuan + aksi (jawab permintaan rekan / batalkan / lihat SKD). */
+/** Single request detail + actions (answer a colleague's request / cancel / view sick note (SKD)). */
 function Detail({ r, onClose, onChanged }: { r: Req | null; onClose: () => void; onChanged: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -355,7 +355,7 @@ function Detail({ r, onClose, onChanged }: { r: Req | null; onClose: () => void;
   );
 }
 
-/** Baris label-nilai di detail pengajuan. */
+/** Label-value row in the request detail. */
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex gap-3 py-2.5">

@@ -1,29 +1,29 @@
-# Backend (API) di hosting cPanel
+# Backend (API) on cPanel hosting
 
-Backend dan frontend berdiri sendiri. Frontend memanggil backend langsung di alamat `API_URL` (lihat
-`frontend/DEPLOY-CPANEL.md`), jadi keduanya boleh di subdomain atau server berbeda.
+The backend and frontend are independent. The frontend calls the backend directly at the `API_URL` address (see
+`frontend/DEPLOY-CPANEL.md`), so the two can live on different subdomains or servers.
 
-| Susunan | Frontend | Backend (folder ini) | `.env` backend |
+| Layout | Frontend | Backend (this folder) | Backend `.env` |
 |---|---|---|---|
-| **Beda subdomain** (disarankan) | `https://abita.domain.com` | `https://abita-api.domain.com` | `PUBLIC_APP_URL=https://abita.domain.com` |
-| Satu domain | `https://domain.com/staff`, `/admin` | `https://domain.com/api` | `PUBLIC_APP_URL=https://domain.com` |
-| Domain berbeda | `https://abita.com` | `https://api-lain.net` | + `COOKIE_SAMESITE=none` (lihat Catatan) |
+| **Separate subdomains** (recommended) | `https://abita.domain.com` | `https://abita-api.domain.com` | `PUBLIC_APP_URL=https://abita.domain.com` |
+| Single domain | `https://domain.com/staff`, `/admin` | `https://domain.com/api` | `PUBLIC_APP_URL=https://domain.com` |
+| Different domains | `https://abita.com` | `https://other-api.net` | + `COOKIE_SAMESITE=none` (see Notes) |
 
-Subdomain boleh di server berbeda; yang penting satu domain induk (`*.domain.com`).
+Subdomains may be on different servers; what matters is a single parent domain (`*.domain.com`).
 
-Syarat hosting: **Setup Node.js App** (CloudLinux) dengan Node.js **20 atau 22**, SSL aktif, RAM ≥ 1 GB,
-Linux 64-bit dengan glibc ≥ 2.28 (mis. CloudLinux 8) untuk onnxruntime & sharp.
+Hosting requirements: **Setup Node.js App** (CloudLinux) with Node.js **20 or 22**, SSL enabled, RAM ≥ 1 GB,
+64-bit Linux with glibc ≥ 2.28 (e.g. CloudLinux 8) for onnxruntime & sharp.
 
-## 1. Paket
+## 1. Package
 
 ```bash
 npm run build:cpanel
 ```
 
-Hasil di `deploy/cpanel/`: **`abita-api.zip`** (satu zip untuk pasang pertama maupun memperbarui) dan `database.sql`
-(hanya untuk pasang pertama). `-- --no-db` = tanpa `database.sql`, `-- --schema-only` = struktur tabel saja.
+Output in `deploy/cpanel/`: **`abita-api.zip`** (one zip for both the first install and updates) and `database.sql`
+(first install only). `-- --no-db` = without `database.sql`, `-- --schema-only` = table structure only.
 
-Zip tidak menyertakan `.env` (hanya `.env.example`), sehingga extract ulang tidak menimpa `.env` dan `storage/` di server.
+The zip does not include `.env` (only `.env.example`), so re-extracting it never overwrites `.env` and `storage/` on the server.
 
 ## 2. Database
 
@@ -31,40 +31,40 @@ cPanel › **MySQL Database Wizard** (database + user, ALL PRIVILEGES) › **php
 
 ## 3. API
 
-1. Subdomain: cPanel › **Domains** › buat `abita-api.domain.com` (SSL otomatis lewat AutoSSL).
-2. **File Manager**: folder `abita-api` di home (di luar `public_html`), unggah `abita-api.zip`, **Extract**.
-3. Salin `.env.example` menjadi `.env` (sekali, saat instalasi pertama; `JWT_SECRET` sudah dibuat acak), lalu isi:
+1. Subdomain: cPanel › **Domains** › create `abita-api.domain.com` (SSL is automatic via AutoSSL).
+2. **File Manager**: an `abita-api` folder in home (outside `public_html`), upload `abita-api.zip`, **Extract**.
+3. Copy `.env.example` to `.env` (once, on the first install; `JWT_SECRET` is already randomly generated), then fill in:
    ```ini
-   DATABASE_URL=mysql://USER:KATA_SANDI@localhost:3306/NAMA_DATABASE
+   DATABASE_URL=mysql://USER:PASSWORD@localhost:3306/DATABASE_NAME
    PUBLIC_APP_URL=https://abita.domain.com
    ```
-   Karakter khusus di kata sandi database ditulis `@` → `%40`, `#` → `%23`. `PUBLIC_APP_URL` = alamat frontend.
+   Special characters in the database password are written as `@` → `%40`, `#` → `%23`. `PUBLIC_APP_URL` = the frontend address.
 4. **Setup Node.js App** › Create: Node.js 22 · **Production** · root `abita-api` · Application URL
-   `abita-api.domain.com` (kosongkan path; susunan satu domain: `domain.com` + `api`) · startup `app.js`
+   `abita-api.domain.com` (leave the path empty; single-domain layout: `domain.com` + `api`) · startup `app.js`
    › Create › **Run NPM Install** › **Restart**.
-5. Cek `https://abita-api.domain.com/api/v1/health` → `"status":"ok"`. Log galat: `abita-api/stderr.log`.
+5. Check `https://abita-api.domain.com/api/v1/health` → `"status":"ok"`. Error log: `abita-api/stderr.log`.
 
-## 4. Cron agar API tidak tidur
+## 4. Cron to keep the API awake
 
-cPanel menidurkan aplikasi Node saat sepi; selama tidur, tugas terjadwal (pengingat check out, email kata sandi)
-ikut berhenti. cPanel › **Cron Jobs** › Common Settings *Once Per Five Minutes* (`*/5 * * * *`), Command:
+cPanel puts Node apps to sleep when idle; while asleep, scheduled jobs (check-out reminders, password emails)
+stop too. cPanel › **Cron Jobs** › Common Settings *Once Per Five Minutes* (`*/5 * * * *`), Command:
 
 ```bash
 curl -fsS https://abita-api.domain.com/api/v1/health > /dev/null
 ```
 
-## Memperbarui
+## Updating
 
-`npm run build:cpanel -- --no-db`, unggah `abita-api.zip` yang sama ke folder `abita-api` › **Extract** (timpa) ›
-Setup Node.js App › **Run NPM Install** (bila dependensi berubah) › **Restart**. `.env` dan `storage/` tetap aman;
-tabel baru dibuat otomatis saat API menyala.
+`npm run build:cpanel -- --no-db`, upload the same `abita-api.zip` to the `abita-api` folder › **Extract** (overwrite) ›
+Setup Node.js App › **Run NPM Install** (if dependencies changed) › **Restart**. `.env` and `storage/` stay safe;
+new tables are created automatically when the API starts.
 
-## Catatan
+## Notes
 
-- **Frontend lebih dari satu alamat**: tambahkan di `CORS_ORIGINS` (pisahkan koma). Permintaan dari alamat lain ditolak (403).
-- **Domain berbeda** (bukan subdomain): `COOKIE_SAMESITE=none`. Safari/iPhone sering memblokir cookie lintas situs,
-  jadi aplikasi karyawan di iPhone bisa gagal masuk; pakai susunan subdomain bila memungkinkan.
-- **Satu proses**: notifikasi realtime dan batas percobaan masuk disimpan di memori proses. Passenger menjalankan
-  aplikasi Node sebagai satu proses; bila hosting menjalankan beberapa, tugas terjadwal tetap hanya jalan di satu
-  proses (kunci MySQL), dan log menulis `Another API process uses this database`.
-- `storage/` berisi foto absensi, lampiran SKD, dan dokumen (menu Dokumen): ikut dicadangkan (cPanel › Backup).
+- **More than one frontend address**: add them to `CORS_ORIGINS` (comma-separated). Requests from other addresses are rejected (403).
+- **Different domains** (not subdomains): `COOKIE_SAMESITE=none`. Safari/iPhone often blocks cross-site cookies,
+  so the staff app on iPhone may fail to sign in; use the subdomain layout when possible.
+- **Single process**: real-time notifications and sign-in attempt limits are kept in process memory. Passenger runs
+  the Node app as a single process; if the hosting runs several, scheduled jobs still run in only one
+  process (MySQL lock), and the log says `Another API process uses this database`.
+- `storage/` holds attendance photos, doctor's note (SKD) attachments, and documents (the **Dokumen** (Documents) menu): include it in backups (cPanel › Backup).

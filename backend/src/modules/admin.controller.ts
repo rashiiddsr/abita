@@ -1,4 +1,4 @@
-/** Dasbor: akun pengguna, reset wajah, absensi per tanggal, percobaan verifikasi, lokasi kantor. */
+/** Dashboard: user accounts, face reset, attendance by date, verification attempts, office location. */
 import { Body, Controller, Get, Param, Post, Put, Query, Req, Res } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { and, asc, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
@@ -26,7 +26,7 @@ export async function getUser(id: number): Promise<User | null> {
   return u ?? null;
 }
 
-/** Akun yang boleh dikelola penampil: Admin SDM semua, Kepala Unit hanya karyawan (staff) unitnya. */
+/** Accounts the viewer may manage: HR Admin all, Unit Head only staff in their units. */
 export function staffTarget(me: User, user: User | null): User {
   if (!user) throw new HttpError(404, "Pengguna tidak ditemukan.");
   if (me.role === "unit_head") {
@@ -47,7 +47,7 @@ const day = (d: string | undefined) => {
   return d;
 };
 
-@ApiTags("Admin · Akun & kantor")
+@ApiTags("Admin · Accounts & office")
 @Controller("admin")
 @Roles("manager")
 export class AdminController {
@@ -56,7 +56,7 @@ export class AdminController {
   async list(@Query("role") role: string | undefined, @Me() me: User) {
     let where;
     if (scopeUnits(me) !== null) {
-      // Kepala Unit: hanya staff unit-unitnya (tidak punya menu Kelola Admin)
+      // Unit Head: only staff in their units (has no Kelola Admin (Manage Admins) menu)
       if (role && role !== "staff") throw new HttpError(403, "Kepala Unit hanya bisa melihat karyawan unitnya.");
       where = and(scopeCond(me), eq(users.role, "staff"));
     } else if (role === "manager") where = inArray(users.role, ["admin", "unit_head"]);
@@ -65,13 +65,13 @@ export class AdminController {
     return (await withLedUnits(rows)).map((u) => userOut(u));
   }
 
-  /** Admin SDM: semua akun. Kepala Unit: hanya akun karyawan (staff) di unitnya sendiri. */
+  /** HR Admin: all accounts. Unit Head: only staff accounts in their own units. */
   @Post("users")
   @Returns(CreatedUserOut, { status: 201 })
   async create(@Body({ schema: UserCreateIn }) body: z.output<typeof UserCreateIn>, @Me() me: User, @Req() req: Request) {
     if (me.role === "unit_head") {
       if (body.role !== "staff") throw new HttpError(403, "Kepala Unit hanya bisa membuat akun karyawan.");
-      body.unit = ownUnit(me, body.unit?.trim() || null); // salah satu unit yang dipimpinnya
+      body.unit = ownUnit(me, body.unit?.trim() || null); // one of the units they lead
     }
     if (body.role === "unit_head" && body.head_units?.length) body.unit = body.head_units[0];
     const code = body.employee_code.trim();
@@ -107,10 +107,10 @@ export class AdminController {
     let user = (await getUser(id))!;
     await syncUnitHead(user, body.head_units);
     user = (await withLedUnits([(await getUser(id))!]))[0];
-    // kredensial dikirim ke email; bila gagal, kata sandi ditampilkan sekali ke admin
+    // credentials are emailed; if that fails, the password is shown once to the admin
     const login = user.role !== "staff" ? user.email! : `${user.email} / NIK ${user.employeeCode}`;
     const err = await trySend(user.email, ...credentialsEmail(user.name, login, password, user.role === "staff", appUrl(req.headers.origin)));
-    // akun baru satu per satu: kata sandi selalu ditampilkan sekali ke admin (juga dikirim ke email)
+    // single new account: the password is always shown once to the admin (and also emailed)
     return { user: userOut(user), credentials: { email_sent: err === null, email_error: err, temp_password: password } };
   }
 
@@ -200,7 +200,7 @@ export class AdminController {
     const v = { name: body.name, lat: body.lat, lng: body.lng, radiusM: body.radius_m, address: body.address ?? null };
     if (!o) {
       const [{ id }] = await db().insert(offices).values(v).$returningId();
-      await db().update(users).set({ officeId: id }).where(isNull(users.officeId)); // akun yang dibuat sebelum kantor ada
+      await db().update(users).set({ officeId: id }).where(isNull(users.officeId)); // accounts created before the office existed
     } else await db().update(offices).set(v).where(eq(offices.id, o.id));
     return officeOut((await defaultOffice())!);
   }

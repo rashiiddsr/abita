@@ -1,61 +1,61 @@
 # ABiTA — backend (API)
 
-API presensi wajah RS Awal Bros Botania: **NestJS 12 + Drizzle ORM + MySQL**, verifikasi wajah ONNX (YuNet + SFace), Swagger.
-Berdiri sendiri: konfigurasi, `.env`, dependensi, dan tes ada di folder ini. Frontend (folder `../frontend`) memanggil API
-langsung di `/api/v1`; alamat frontend yang diizinkan = `PUBLIC_APP_URL` (+ `CORS_ORIGINS`), localhost selalu boleh saat pengembangan.
+Face-verified attendance API for RS Awal Bros Botania: **NestJS 12 + Drizzle ORM + MySQL**, ONNX face verification (YuNet + SFace), Swagger.
+Self-contained: configuration, `.env`, dependencies, and tests live in this folder. The frontend (the `../frontend` folder) calls the API
+directly at `/api/v1`; allowed frontend origins = `PUBLIC_APP_URL` (+ `CORS_ORIGINS`); localhost is always allowed during development.
 
-| Alamat | Isi |
+| URL | Contents |
 |---|---|
 | `http://localhost:3001/api/v1` | API |
-| `http://localhost:3001/api/docs` | Dokumentasi (Swagger UI); JSON di `/api/docs/openapi.json` |
-| `http://localhost:3001/api/v1/health` | Status (database & model wajah) |
+| `http://localhost:3001/api/docs` | Documentation (Swagger UI); JSON at `/api/docs/openapi.json` |
+| `http://localhost:3001/api/v1/health` | Status (database & face models) |
 
-## Menjalankan (pengembangan)
+## Running (development)
 
-Syarat: **Node.js 22+** dan **XAMPP** (MySQL) di `C:\xampp`.
+Requirements: **Node.js 22+** and **XAMPP** (MySQL) at `C:\xampp`.
 
 ```bash
 npm run dev
 ```
 
-(Windows: klik dua kali `dev.cmd`.) Perintah ini: membuat `.env` dari `.env.example` (JWT_SECRET acak) bila belum ada,
-`npm install` bila perlu, menyalakan MySQL XAMPP, membuat database + tabel + akun Admin SDM bawaan bila kosong, memeriksa model wajah
-dan port, lalu menjalankan API dengan *watch* (berubah kode → dimuat ulang). `npm run dev -- --check` = cek saja.
+(Windows: double-click `dev.cmd`.) This command: creates `.env` from `.env.example` (random JWT_SECRET) if it doesn't exist yet,
+runs `npm install` if needed, starts XAMPP's MySQL, creates the database + tables + the default HR Admin account if empty, checks the face models
+and ports, then starts the API in *watch* mode (code changes → reloaded). `npm run dev -- --check` = checks only.
 
-## Struktur
+## Structure
 
 ```
 backend/
-├── .env / .env.example   konfigurasi (database, JWT, presensi, wajah, log, Web Push)
+├── .env / .env.example   configuration (database, JWT, attendance, face, logging, Web Push)
 ├── src/
-│   ├── main.ts           bootstrap (helmet, validasi, Swagger, cek database)
-│   ├── modules/          controller per fitur (auth, me, presence, admin, hr, console, schedule, reports, ...)
-│   ├── domain/           aturan bisnis: presensi, jadwal, pengajuan, wajah (domain/face), push, email
-│   ├── db/               skema Drizzle + ensure.ts (perubahan tabel otomatis saat start)
-│   ├── core/             config, auth, waktu (WIB), penyimpanan, batas laju
-│   └── shared/           kontrak API: skema zod (validasi body & Swagger) + tipe respons
-├── scripts/              dev.mjs, seed.ts (akun uji), build-cpanel.mjs
-├── test/                 tes integrasi (database abita_test)
-├── models/               model wajah ONNX
-└── storage/              foto absensi, avatar, lampiran SKD, dokumen (jangan dihapus)
+│   ├── main.ts           bootstrap (helmet, validation, Swagger, database check)
+│   ├── modules/          controllers per feature (auth, me, presence, admin, hr, console, schedule, reports, ...)
+│   ├── domain/           business rules: attendance, schedules, requests, face (domain/face), push, email
+│   ├── db/               Drizzle schema + ensure.ts (automatic table changes on start)
+│   ├── core/             config, auth, time (WIB), storage, rate limiting
+│   └── shared/           API contract: zod schemas (body validation & Swagger) + response types
+├── scripts/              dev.mjs, seed.ts (test accounts), build-cpanel.mjs
+├── test/                 integration tests (abita_test database)
+├── models/               ONNX face models
+└── storage/              attendance photos, avatars, doctor's note (SKD) attachments, documents (do not delete)
 ```
 
-`src/shared` disalin juga ke `../frontend/shared` (hanya tipe). Bila kontrak API berubah, ubah keduanya.
+`src/shared` is also copied to `../frontend/shared` (types only). When the API contract changes, update both.
 
-## Perintah
+## Commands
 
-| Perintah | Fungsi |
+| Command | Purpose |
 |---|---|
-| `npm run dev` | cek lingkungan + API mode watch |
-| `npm run build` / `npm start` | build ke `dist/` / jalankan hasil build (`dist/main.js`) |
-| `npm run typecheck` | cek tipe |
-| `npm test` | tes integrasi (database `abita_test`, tidak menyentuh `abita`) |
-| `npm run db:push` | samakan struktur tabel dengan `src/db/schema.ts` |
-| `npm run db:seed` | akun bawaan Admin SDM `adminsdm@gmail.com` / `adminsdm123` bila belum ada |
-| `npm run db:seed -- --reset` | **kosongkan SEMUA data** (absensi, akun, log, pengaturan) lalu buat akun bawaan saja |
-| `npm run db:seed:demo` | + data contoh (kantor, unit, akun uji, shift, jadwal); dipakai tes otomatis |
-| `npm run build:cpanel` | paket unggah hosting cPanel, lihat `DEPLOY-CPANEL.md` |
+| `npm run dev` | environment checks + API in watch mode |
+| `npm run build` / `npm start` | build to `dist/` / run the build (`dist/main.js`) |
+| `npm run typecheck` | type check |
+| `npm test` | integration tests (`abita_test` database, never touches `abita`) |
+| `npm run db:push` | sync the table structure with `src/db/schema.ts` |
+| `npm run db:seed` | default HR Admin account `adminsdm@gmail.com` / `adminsdm123` if it doesn't exist yet |
+| `npm run db:seed -- --reset` | **empties ALL data** (attendance, accounts, logs, settings), then creates only the default account |
+| `npm run db:seed:demo` | + sample data (office, units, test accounts, shifts, schedules); used by the automated tests |
+| `npm run build:cpanel` | cPanel hosting upload package, see `DEPLOY-CPANEL.md` |
 
-## Log
+## Logging
 
-Format `waktu LEVEL [area] pesan`, diatur `LOG_LEVEL`, `LOG_REQUESTS` (`errors` | `all` | `off`), `LOG_FORMAT` (`text` | `json`) di `.env`.
+Format `time LEVEL [area] message`, controlled by `LOG_LEVEL`, `LOG_REQUESTS` (`errors` | `all` | `off`), `LOG_FORMAT` (`text` | `json`) in `.env`.

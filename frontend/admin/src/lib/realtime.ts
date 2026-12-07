@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { apiUrl } from "./api";
 
-/** Topik event server (backend: src/core/events.ts) -> query yang dimuat ulang. */
+/** Server event topics (backend: src/core/events.ts) -> queries to reload. */
 const KEYS: Record<string, string[]> = {
   files: ["folders", "folder", "folder-files", "staff-files", "employee-files", "file-categories"],
   schedule: ["shifts", "schedule", "schedule-index", "patterns", "staff-detail", "dashboard", "daily", "report"],
@@ -16,10 +16,10 @@ const KEYS: Record<string, string[]> = {
 };
 
 /**
- * Perubahan dari pengguna lain (Admin SDM, Kepala Unit, karyawan) langsung tampil tanpa muat ulang halaman.
- * Server menutup aliran secara berkala; saat tersambung ulang, event yang terlewat dikirim ulang berdasarkan id terakhir.
- * Seluruh data hanya dimuat ulang bila server mengirim `reset` (event terlewat tidak lagi tersedia, mis. API dimulai ulang).
- * Bila server membalas galat (mis. 502), sambungan dibuka ulang manual dengan jeda bertambah (5–60 detik).
+ * Changes by other users (HR Admin, Unit Head, staff) show up immediately without a page reload.
+ * The server closes the stream periodically; on reconnect, missed events are replayed from the last id.
+ * All data is reloaded only when the server sends `reset` (missed events no longer available, e.g. the API restarted).
+ * If the server replies with an error (e.g. 502), the connection is reopened manually with increasing backoff (5–60 s).
  */
 export function useRealtime(meId: number) {
   const qc = useQueryClient();
@@ -41,10 +41,10 @@ export function useRealtime(meId: number) {
       } catch {
         return;
       }
-      if (e.by === meId) return; // perubahan sendiri sudah dimuat ulang oleh halaman yang mengubah
+      if (e.by === meId) return; // own changes were already reloaded by the page that made them
       for (const k of KEYS[e.topic] ?? []) pending.add(k);
       window.clearTimeout(timer);
-      timer = window.setTimeout(flush, 250); // gabungkan event yang beruntun
+      timer = window.setTimeout(flush, 250); // batch consecutive events
     };
     const open = () => {
       es = new EventSource(apiUrl(`/api/v1/events${lastId ? `?last=${encodeURIComponent(lastId)}` : ""}`), { withCredentials: true });
@@ -58,7 +58,7 @@ export function useRealtime(meId: number) {
       });
       es.addEventListener("reset", () => void qc.invalidateQueries());
       es.onerror = () => {
-        if (es?.readyState !== EventSource.CLOSED) return; // browser menyambung ulang sendiri dengan Last-Event-ID
+        if (es?.readyState !== EventSource.CLOSED) return; // the browser reconnects on its own with Last-Event-ID
         es = null;
         retry = window.setTimeout(open, delay);
         delay = Math.min(delay * 2, 60_000);

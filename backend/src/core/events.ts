@@ -1,7 +1,7 @@
 /**
- * Sinkronisasi real-time lewat Server-Sent Events (GET /api/v1/events).
- * Setiap perubahan data yang berhasil diumumkan sebagai event kecil {topic, unit}; dasbor & aplikasi karyawan
- * lalu memuat ulang data terkait. Event tidak membawa data sensitif.
+ * Real-time sync via Server-Sent Events (GET /api/v1/events).
+ * Every successful data change is announced as a small {topic, unit} event; the dashboard & staff app
+ * then reload the related data. Events carry no sensitive data.
  */
 import { invalidateSettings } from "./settings";
 
@@ -10,7 +10,7 @@ type Sub = { userId: number; role: string; units: string[] | null; push: (e: Evt
 
 const REPLAY = 300;
 
-// path API (tanpa /api/v1) -> topik. Yang tidak cocok tidak diumumkan.
+// API path (without /api/v1) -> topic. Paths that don't match are not announced.
 const TOPICS: [RegExp, string][] = [
   [/^\/sessions\/[^/]+\/submit$/, "attendance"],
   [/^\/admin\/(shifts|schedule|patterns)\b/, "schedule"],
@@ -34,7 +34,7 @@ class Bus {
   subs = new Set<Sub>();
   recent: Evt[] = [];
   seq = 0;
-  /** Event setelah id ini masih tersimpan untuk dikirim ulang (naik saat proses dimulai dan saat buffer penuh). */
+  /** Events after this id are still kept for replay (advances at process start and when the buffer is full). */
   floor = this.nextId();
 
   private nextId(): string {
@@ -42,12 +42,12 @@ class Bus {
     return `${Date.now().toString().padStart(15, "0")}${String(this.seq).padStart(3, "0")}`;
   }
 
-  /** Posisi terbaru; dikirim ke klien sebagai id awal aliran. */
+  /** Latest position; sent to the client as the stream's starting id. */
   cursor(): string {
     return this.recent.at(-1)?.id ?? this.floor;
   }
 
-  /** true bila semua event setelah lastId masih bisa dikirim ulang (proses tidak dimulai ulang, buffer belum terlewati). */
+  /** true when every event after lastId can still be replayed (no process restart, buffer not overrun). */
   covers(lastId: string): boolean {
     return lastId >= this.floor;
   }

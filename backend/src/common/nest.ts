@@ -1,9 +1,9 @@
 /**
- * Infrastruktur Nest untuk API:
- * - AuthGuard global: semua route butuh login kecuali @Public(); @Roles(...) membatasi peran.
- * - SchemaValidationPipe: validasi body/query dari skema zod (src/shared), error 422 seperti API lama.
- * - ApiExceptionFilter: semua error -> {"detail": ...}.
- * - requestContext: AsyncLocalStorage per permintaan, batas laju API, event real-time setelah tulis berhasil.
+ * Nest infrastructure for the API:
+ * - Global AuthGuard: every route needs a login except @Public(); @Roles(...) restricts roles.
+ * - SchemaValidationPipe: validates body/query against zod schemas (src/shared), 422 errors like the old API.
+ * - ApiExceptionFilter: every error -> {"detail": ...}.
+ * - requestContext: per-request AsyncLocalStorage, API rate limit, real-time events after successful writes.
  */
 import {
   ArgumentMetadata,
@@ -22,7 +22,7 @@ import { Reflector } from "@nestjs/core";
 import { eq } from "drizzle-orm";
 import type { NextFunction, Request, Response } from "express";
 import type { ZodType } from "zod";
-import { COOKIE_NAME, PASSWORD_GATE_ALLOW, ROLE_MSG, scopeUnits, setLedUnits, tokenClaims, tokenUserId } from "../core/auth";
+import { COOKIE_NAME, PASSWORD_GATE_ALLOW, ROLE_MSG, scopeUnits, setLedUnits, setSessionVia, tokenClaims, tokenUserId } from "../core/auth";
 import { settings } from "../core/config";
 import { bus, topicFor } from "../core/events";
 import { HttpError, parse, reqStore, type ReqStore } from "../core/http";
@@ -36,44 +36,44 @@ import { log } from "./logger";
 export const API_PREFIX = "api/v1";
 export const relPath = (req: Request) => req.path.replace(/^\/api\/v1/, "") || "/";
 
-// ------------------------------------------------------------------ dekorator
+// ------------------------------------------------------------------ decorators
 
 const PUBLIC = "abita:public";
 const ROLES = "abita:roles";
 export type RoleRule = keyof typeof ROLE_MSG;
 const RULES: Record<RoleRule, string[]> = { manager: ["admin", "unit_head"], monitor: ["admin", "unit_head"], hr: ["admin"], head: ["unit_head"] };
 
-const SWAGGER_OPERATION = "swagger/apiOperation"; // kunci metadata @ApiOperation (@nestjs/swagger)
+const SWAGGER_OPERATION = "swagger/apiOperation"; // @ApiOperation metadata key (@nestjs/swagger)
 
-/** Route tanpa login (masuk, lupa kata sandi, konfigurasi aplikasi). Di Swagger ditandai tanpa autentikasi. */
+/** Route without login (sign-in, forgot password, app config). Marked as unauthenticated in Swagger. */
 export const Public = (): MethodDecorator => (target, key, descriptor) => {
   SetMetadata(PUBLIC, true)(target, key, descriptor);
   const fn = descriptor.value as object;
   Reflect.defineMetadata(SWAGGER_OPERATION, { ...Reflect.getMetadata(SWAGGER_OPERATION, fn), security: [] }, fn);
   return descriptor;
 };
-/** Batasi peran: manager/monitor (Admin SDM & Kepala Unit), hr (Admin SDM), head (Kepala Unit). */
+/** Restrict roles: manager/monitor (HR Admin & Unit Head), hr (HR Admin), head (Unit Head). */
 export const Roles = (rule: RoleRule) => SetMetadata(ROLES, rule);
-/** Pengguna yang masuk (diisi AuthGuard). */
+/** The signed-in user (set by AuthGuard). */
 export const Me = createParamDecorator((_: unknown, ctx: ExecutionContext): User => ctx.switchToHttp().getRequest<Request & { user: User }>().user);
 export const ClientIp = createParamDecorator((_: unknown, ctx: ExecutionContext): string => {
   const req = ctx.switchToHttp().getRequest<Request>();
   return clientIp(new Headers(req.headers as Record<string, string>), req.socket.remoteAddress ?? null);
 });
 
-/** Sesi dari cookie httpOnly (dasbor & aplikasi karyawan). */
+/** Session from the httpOnly cookie (dashboard & staff app). */
 export function tokenOf(req: Request): string | null {
   const m = (req.headers.cookie ?? "").match(new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=([^;]+)`));
   return m ? decodeURIComponent(m[1]) : null;
 }
 
-/** Unit yang dipimpin Kepala Unit (unit_heads), unit utama (User.unit) lebih dulu. */
+/** Units led by a Unit Head (unit_heads), main unit (User.unit) first. */
 export async function ledUnitNames(u: Pick<User, "id" | "unit">): Promise<string[]> {
   const names = await ledUnitsOf(u);
   return names.length ? names : u.unit ? [u.unit] : [];
 }
 
-/** Muat & periksa pengguna dari token (dipakai AuthGuard dan aliran SSE). */
+/** Load & check the user from the token (used by AuthGuard and the SSE stream). */
 export async function authenticate(req: Request): Promise<User> {
   const t = tokenOf(req);
   if (!t) throw new HttpError(401, "Silakan login terlebih dahulu.");
@@ -84,10 +84,11 @@ export async function authenticate(req: Request): Promise<User> {
   if (claims.v !== (u.sessionVersion ?? 0)) throw new HttpError(401, "Kata sandi akun ini sudah diganti. Silakan masuk lagi.");
   if (u.isActive === false) throw new HttpError(401, "Akun Anda tidak aktif. Hubungi admin.");
   if (u.role === "unit_head") setLedUnits(u, await ledUnitNames(u));
+  setSessionVia(u, claims.via);
   const store = reqStore.getStore();
   if (store) store.actor = { id: u.id, role: u.role, units: scopeUnits(u) };
-  if (req.res) (req.res.locals as { userId?: number }).userId = u.id; // untuk log permintaan
-  // kata sandi dari admin/email: hanya boleh membaca profil & mengganti kata sandi
+  if (req.res) (req.res.locals as { userId?: number }).userId = u.id; // for the request log
+  // password from admin/email: may only read the profile & change the password
   if (u.mustChangePassword && !PASSWORD_GATE_ALLOW.has(relPath(req))) throw new HttpError(403, "Buat kata sandi baru terlebih dahulu.");
   const now = new Date();
   if (!u.lastSeenAt || now.getTime() - u.lastSeenAt.getTime() > 120_000) {
@@ -112,11 +113,11 @@ export class AuthGuard implements CanActivate {
   }
 }
 
-// ------------------------------------------------------------------ validasi
+// ------------------------------------------------------------------ validation
 
 /**
- * Pipe global: parameter dengan skema zod (`@Body({ schema: LoginIn })`, `@Query({ schema })`) divalidasi di sini,
- * dengan galat 422 {"detail": [{loc, msg, type}]} seperti API lama. Skema yang sama dipakai Swagger untuk dokumentasi.
+ * Global pipe: parameters with a zod schema (`@Body({ schema: LoginIn })`, `@Query({ schema })`) are validated here,
+ * with 422 errors {"detail": [{loc, msg, type}]} like the old API. Swagger uses the same schemas for the docs.
  */
 export class SchemaValidationPipe implements PipeTransform {
   transform(value: unknown, meta: ArgumentMetadata): unknown {
@@ -126,7 +127,7 @@ export class SchemaValidationPipe implements PipeTransform {
   }
 }
 
-/** id path -> angka positif (422 bila bukan). */
+/** Path id -> positive number (422 otherwise). */
 export class IdPipe implements PipeTransform<string, number> {
   transform(v: string): number {
     const n = Number(v);
@@ -154,7 +155,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
       let detail: unknown = typeof r === "string" ? r : ((r as { message?: unknown }).message ?? err.message);
       if (status === 404 && /^Cannot /.test(String(detail))) detail = "Not Found";
       if (status === 413) detail = "Ukuran data terlalu besar.";
-      // multer: file melebihi maxCount
+      // multer: files exceed maxCount
       if (status === 400 && (detail === "Too many files" || detail === "Unexpected field")) return void res.status(422).json({ detail: "Terlalu banyak file sekali unggah." });
       res.status(status).json({ detail });
       return;
@@ -173,7 +174,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
   }
 }
 
-// ------------------------------------------------------------------ konteks permintaan + batas laju + event
+// ------------------------------------------------------------------ request context + rate limit + events
 
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -181,7 +182,7 @@ export function requestContext(req: Request, res: Response, next: NextFunction) 
   const store: ReqStore = { notifyUids: new Set(), pushes: [] };
   const path = relPath(req);
   if (req.path.startsWith("/api/") && path !== "/events") {
-    // batas laju API umum per akun (atau per IP bila belum login); verifikasi wajah dibatasi lebih ketat
+    // general API rate limit per account (or per IP before login); face verification is limited more strictly
     const uid = tokenUserId(tokenOf(req));
     const ident = uid !== null ? `u:${uid}` : `ip:${clientIp(new Headers(req.headers as Record<string, string>), req.socket.remoteAddress ?? null)}`;
     const rules: [string, number][] = [[`api:${ident}`, uid !== null ? settings.API_RATE_PER_MIN : settings.API_RATE_PER_MIN_IP]];
@@ -198,17 +199,17 @@ export function requestContext(req: Request, res: Response, next: NextFunction) 
   }
   res.on("finish", () => {
     if (res.statusCode >= 400) return;
-    // notifikasi baru: lonceng penerima diperbarui setelah permintaan selesai
+    // new notifications: the recipient's bell updates after the request finishes
     for (const uid of store.notifyUids) bus.publish("notifications", null, uid);
     if (store.pushes.length) void pushNotifications(store.pushes).catch((e) => log("warn", "push", `Push queue failed: ${(e as Error).message}`));
     const topic = WRITE.has(req.method) ? topicFor(path) : null;
     if (!topic || !store.actor) return;
     const { units, id } = store.actor;
     if (!units?.length) bus.publish(topic, null, null, id);
-    else for (const unit of units) bus.publish(topic, unit, null, id); // Kepala Unit beberapa unit: semua unitnya diberi tahu
+    else for (const unit of units) bus.publish(topic, unit, null, id); // Unit Head of several units: all their units are notified
   });
   reqStore.run(store, next);
 }
 
-/** File unggahan (Multer, disimpan di memori). */
+/** Uploaded file (Multer, kept in memory). */
 export type UploadFile = { fieldname: string; originalname: string; mimetype: string; size: number; buffer: Buffer };

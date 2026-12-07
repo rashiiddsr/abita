@@ -1,4 +1,4 @@
-/** Cron (setiap menit): mengirim antrean kata sandi baru dari Lupa kata sandi dan mengulang pengiriman yang gagal. */
+/** Cron (every minute): sends queued new passwords from forgot password and retries failed deliveries. */
 import { Injectable } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { log } from "../common/logger";
@@ -11,7 +11,7 @@ export class PasswordResetJob {
 
   @Cron(CronExpression.EVERY_MINUTE, { name: "password-queue" })
   async run() {
-    if (this.running || !isPrimary()) return; // mencegah eksekusi tumpang tindih saat pengiriman email lambat
+    if (this.running || !isPrimary()) return; // prevents overlapping runs when email delivery is slow
     this.running = true;
     try {
       await requeueStuck();

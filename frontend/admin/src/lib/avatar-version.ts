@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-// Versi foto profil: dinaikkan setelah unggah/hapus agar <img> memuat ulang (URL sama, isi berubah).
+// Profile photo version: bumped after upload/delete so <img> reloads (same URL, new content).
 let version = 0;
 const subs = new Set<() => void>();
 

@@ -1,4 +1,4 @@
-// Format tanggal/waktu Indonesia (zona kerja Asia/Jakarta).
+// Indonesian date/time formatting (working time zone Asia/Jakarta).
 
 const TZ = "Asia/Jakarta";
 export const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
@@ -6,7 +6,7 @@ export const MON = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep
 export const DAYS = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 export const DAY3 = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 
-/** "2026-10-08" -> Date (tengah hari UTC agar aman dari geseran zona). */
+/** "2026-10-08" -> Date (noon UTC to be safe from time-zone shifts). */
 export function parseDate(iso: string): Date {
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d, 12));
@@ -22,7 +22,7 @@ export function addDays(iso: string, n: number): string {
   return isoDate(d);
 }
 
-/** Tanggal hari ini di WIB (YYYY-MM-DD). */
+/** Today's date in WIB (YYYY-MM-DD). */
 export function todayWib(): string {
   const p = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   return p;
@@ -64,7 +64,7 @@ export function fmtDayShort(iso: string): string {
   return `${DAY3[d.getUTCDay()]}, ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
 }
 
-/** Rentang: "14–15 Okt 2026" / "30 Sep – 2 Okt 2026" / "9 Okt 2026" */
+/** Range: "14–15 Okt 2026" / "30 Sep – 2 Okt 2026" / "9 Okt 2026" */
 export function fmtRange(a: string, b: string): string {
   if (a === b) return fmtDate(a);
   const x = parseDate(a);
@@ -79,7 +79,7 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((parseDate(b).getTime() - parseDate(a).getTime()) / 86400000) + 1;
 }
 
-/** ISO datetime (UTC) -> bagian WIB */
+/** ISO datetime (UTC) -> WIB parts */
 export function wibParts(ts: string) {
   const d = new Date(ts);
   const f = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(d);
@@ -110,7 +110,7 @@ export function hoursSince(ts: string): number {
   return (Date.now() - new Date(ts).getTime()) / 3600000;
 }
 
-/** Durasi "8j 12m" dari jam masuk/pulang (HH:MM, lintas tengah malam aman). */
+/** Duration "8j 12m" from check-in/out times (HH:MM, safe across midnight). */
 export function duration(a: string | null, b: string | null): string {
   if (!a) return "—";
   if (!b) return "Berjalan";

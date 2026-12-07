@@ -1,4 +1,4 @@
-// Peta statis dari tile (tanpa library): seperti desain, memakai ArcGIS World Street Map.
+// Static map from tiles (no library): as in the design, uses ArcGIS World Street Map.
 
 const TILE = (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
 
@@ -8,7 +8,7 @@ function project(lat: number, lon: number, z: number) {
   return { x: ((lon + 180) / 360) * n, y: ((1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2) * n };
 }
 
-/** Tile untuk kotak w×h dengan titik (lat,lon) di posisi (cx,cy) piksel. */
+/** Tiles for a w×h box with point (lat,lon) at pixel position (cx,cy). */
 export function tilesFor(lat: number, lon: number, z: number, w: number, h: number, cx = w / 2, cy = h / 2) {
   const p = project(lat, lon, z);
   const ox = p.x - cx;
@@ -19,7 +19,7 @@ export function tilesFor(lat: number, lon: number, z: number, w: number, h: numb
   return out;
 }
 
-/** Selisih piksel titik b terhadap a pada zoom z. */
+/** Pixel offset of point b relative to a at zoom z. */
 export function offsetPx(a: { lat: number; lng: number }, b: { lat: number; lng: number }, z: number) {
   const pa = project(a.lat, a.lng, z);
   const pb = project(b.lat, b.lng, z);

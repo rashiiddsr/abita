@@ -1,4 +1,4 @@
-/** Daftar wajah (pertama kali masuk) atau pindai ulang (harus cocok dengan wajah lama dulu). */
+/** Face enrollment (first login) or rescan (must match the old face first). */
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, CircleAlert, CircleCheck, LogOut, RefreshCw, ScanFace, Sun, UserRound } from "lucide-react";
 import { useState } from "react";

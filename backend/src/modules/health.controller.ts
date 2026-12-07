@@ -1,4 +1,4 @@
-/** GET /api/v1/health: status API untuk monitoring (PM2, load balancer, uptime checker). Tanpa login. */
+/** GET /api/v1/health: API status for monitoring (PM2, load balancer, uptime checker). No login required. */
 import { Controller, Get, HttpStatus, Res } from "@nestjs/common";
 import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } from "@nestjs/swagger";
 import { Health } from "../shared";
@@ -9,12 +9,12 @@ import { Public } from "../common/nest";
 
 const VERSION = process.env.npm_package_version ?? "1.0.0";
 
-@ApiTags("Sistem")
+@ApiTags("System")
 @Controller()
 export class HealthController {
   @Public()
   @Get("health")
-  @ApiOperation({ summary: "Status API", description: "200 bila database tersambung; 503 bila database tidak bisa dipakai." })
+  @ApiOperation({ summary: "API status", description: "200 if the database is connected; 503 if the database is unavailable." })
   @ApiOkResponse({ standardSchema: Health })
   @ApiServiceUnavailableResponse({ standardSchema: Health })
   async health(@Res({ passthrough: true }) res: Response): Promise<Health> {

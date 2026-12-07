@@ -1,4 +1,4 @@
-/** Logika domain bersama: notifikasi, status hari ini, rekap bulanan, aturan persetujuan, audit. */
+/** Shared domain logic: notifications, today's status, monthly recap, approval rules, audit. */
 import { and, count, eq, gte, inArray, isNull, lt, lte, ne, or } from "drizzle-orm";
 import { settings } from "../core/config";
 import { bus } from "../core/events";
@@ -15,11 +15,11 @@ const { users, notifications, leaveRequests, swapRequests, attendances, shiftAss
 
 export const activeUser = () => or(isNull(users.isActive), eq(users.isActive, true))!;
 
-// ------------------------------------------------------------------ notifikasi
+// ------------------------------------------------------------------ notifications
 
 /**
- * Notifikasi + event real-time + Web Push (akun karyawan) ke penerima: setelah permintaan selesai dengan sukses,
- * atau langsung bila dipanggil di luar permintaan (mis. cron).
+ * Notification + real-time event + Web Push (staff accounts) to the recipient: after the request completes successfully,
+ * or immediately when called outside a request (e.g. cron).
  */
 export async function notify(userId: number, kind: string, title: string, body = "", link: string | null = null, q: DB = db()) {
   const [{ id }] = await q.insert(notifications).values({ userId, kind, title: title.slice(0, 160), body, link }).$returningId();
@@ -41,7 +41,7 @@ export async function unreadCount(userId: number): Promise<number> {
 export async function pendingCount(userId: number): Promise<number> {
   const [a] = await db().select({ n: count() }).from(leaveRequests).where(and(eq(leaveRequests.userId, userId), eq(leaveRequests.status, "pending")));
   const [b] = await db().select({ n: count() }).from(swapRequests).where(and(eq(swapRequests.userId, userId), eq(swapRequests.status, "pending")));
-  // permintaan tukar dari rekan yang menunggu jawaban karyawan ini
+  // swap requests from colleagues awaiting this staff member's answer
   const [c] = await db()
     .select({ n: count() })
     .from(swapRequests)
@@ -49,21 +49,21 @@ export async function pendingCount(userId: number): Promise<number> {
   return (a?.n ?? 0) + (b?.n ?? 0) + (c?.n ?? 0);
 }
 
-/** Syarat SQL "unit karyawan dalam jangkauan akun" (undefined = semua unit, Admin SDM). */
+/** SQL condition "staff unit within the account's scope" (undefined = all units, HR Admin). */
 export function scopeCond(me: Pick<User, "role" | "unit">, col: typeof users.unit = users.unit) {
   const list = scopeUnits(me);
   if (list === null) return undefined;
   return list.length ? inArray(col, list) : eq(col, "__none__");
 }
 
-/** Admin SDM + semua Kepala Unit yang memimpin unit staff ini (unit_heads). */
+/** HR Admin + all Unit Heads leading this staff member's unit (unit_heads). */
 export async function managersFor(staff: Pick<User, "unit">, q: DB = db()): Promise<User[]> {
   const rows = await q.select().from(users).where(and(activeUser(), inArray(users.role, ["admin", "unit_head"])));
   const heads = staff.unit ? new Set((await headsOfUnits([staff.unit], q)).map((h) => h.userId)) : new Set<number>();
   return rows.filter((m) => m.role === "admin" || (m.role === "unit_head" && heads.has(m.id)));
 }
 
-// Preferensi notifikasi dasbor Kepala Unit (Pengaturan › Notifikasi).
+// Unit Head dashboard notification preferences (Pengaturan › Notifikasi (Settings › Notifications)).
 export const KU_NOTIF = { leave: true, swap: true, attendance: true, schedule: true };
 export type KuPrefs = typeof KU_NOTIF;
 
@@ -74,7 +74,7 @@ export function kuPrefs(u: Pick<User, "notifPrefs">): KuPrefs {
 
 export const wants = (u: Pick<User, "role" | "notifPrefs">, kind: string) => u.role !== "unit_head" || (kuPrefs(u) as Record<string, boolean>)[kind] !== false;
 
-/** Admin SDM (memantau semua unit) + Kepala Unit unit tersebut, sesuai preferensi Kepala Unit. */
+/** HR Admin (monitors all units) + that unit's Unit Heads, per the Unit Head's preferences. */
 export async function notifyManagers(staff: Pick<User, "unit">, kind: string, title: string, body = "", link: string | null = null, q: DB = db()) {
   for (const m of await managersFor(staff, q)) if (wants(m, kind)) await notify(m.id, kind, title, body, link, q);
 }
@@ -88,16 +88,16 @@ export async function audit(actor: Pick<User, "id"> | null, action: string, targ
   await q.insert(auditLogs).values({ actorId: actor?.id ?? null, action, targetType, targetId, detail });
 }
 
-// ------------------------------------------------------------------ persetujuan
+// ------------------------------------------------------------------ approvals
 
-/** Pengajuan yang menunggu lebih lama dari batas eskalasi (Aturan persetujuan). */
+/** Request pending longer than the escalation limit (approval rules). */
 export async function isEscalated(status: string, createdAt: Date | null): Promise<boolean> {
   if (status !== "pending" || !createdAt) return false;
   const hours = Number(await getSetting("escalation_hours")) || 0;
   return hours > 0 && Date.now() - createdAt.getTime() > hours * 3600_000;
 }
 
-/** Pengajuan diputuskan Kepala Unit dari unit staff (satu tahap). Admin SDM hanya memantau. */
+/** Requests are decided by the staff member's Unit Head (single stage). HR Admin only monitors. */
 export const canReview = (me: Pick<User, "role" | "unit">, staff: Pick<User, "unit">, status: string) => status === "pending" && me.role === "unit_head" && inScope(me, staff.unit);
 
 export async function unitHasHead(unit: string | null): Promise<boolean> {
@@ -111,11 +111,11 @@ export async function unitHasHead(unit: string | null): Promise<boolean> {
   return (r?.n ?? 0) > 0;
 }
 
-// ------------------------------------------------------------------ Kepala Unit <-> unit (unit_heads)
+// ------------------------------------------------------------------ Unit Head <-> unit (unit_heads)
 
 const byPrimary = (names: string[], primary: string | null) => names.sort((a, b) => (a === primary ? -1 : b === primary ? 1 : a.localeCompare(b)));
 
-/** Kepala Unit dari unit-unit ini (nama unit -> akun), urut nama. */
+/** Unit Heads of these units (unit name -> account), sorted by name. */
 export async function headsOfUnits(names: string[] | null, q: DB = db()) {
   const rows = await q
     .select({ unit: units.name, unitId: units.id, userId: users.id, name: users.name, isActive: users.isActive })
@@ -127,7 +127,7 @@ export async function headsOfUnits(names: string[] | null, q: DB = db()) {
   return rows;
 }
 
-/** Unit yang dipimpin satu Kepala Unit, unit utama (User.unit) lebih dulu. */
+/** Units led by a Unit Head, primary unit (User.unit) first. */
 export async function ledUnitsOf(u: Pick<User, "id" | "unit">, q: DB = db()): Promise<string[]> {
   const rows = await q.select({ name: units.name }).from(unitHeads).innerJoin(units, eq(units.id, unitHeads.unitId)).where(eq(unitHeads.userId, u.id));
   return byPrimary(
@@ -136,7 +136,7 @@ export async function ledUnitsOf(u: Pick<User, "id" | "unit">, q: DB = db()): Pr
   );
 }
 
-/** Muat unit yang dipimpin untuk setiap Kepala Unit di daftar (agar userOut().head_units lengkap). */
+/** Load led units for every Unit Head in the list (so userOut().head_units is complete). */
 export async function withLedUnits<T extends User>(list: T[], q: DB = db()): Promise<T[]> {
   const heads = list.filter((u) => u.role === "unit_head");
   if (!heads.length) return list;
@@ -150,10 +150,10 @@ export async function withLedUnits<T extends User>(list: T[], q: DB = db()): Pro
 }
 
 /**
- * Jaga unit_heads sinkron dengan akun Kepala Unit (boleh memimpin beberapa unit); unit utama = User.unit.
- * Satu unit boleh punya beberapa Kepala Unit (menambah kepala tidak melepas kepala lain).
- * `wanted`: daftar unit baru. Tanpa `wanted`: unit yang dipimpin tetap, kecuali User.unit berganti ke unit yang belum
- * dipimpinnya (dipindah). Akun yang bukan / tidak lagi Kepala Unit aktif dilepas dari semua unit.
+ * Keep unit_heads in sync with the Unit Head account (may lead several units); primary unit = User.unit.
+ * A unit may have several Unit Heads (adding a head doesn't remove others).
+ * `wanted`: the new unit list. Without `wanted`: led units stay, unless User.unit changes to a unit they don't
+ * lead yet (moved). Accounts that aren't / are no longer active Unit Heads are removed from all units.
  */
 export async function syncUnitHead(user: User, wanted?: string[] | null, q: DB = db()) {
   const led = await ledUnitsOf(user, q);
@@ -162,7 +162,7 @@ export async function syncUnitHead(user: User, wanted?: string[] | null, q: DB =
     return;
   }
   let target: string[];
-  if (wanted) target = [...new Set(wanted.map((w) => w.trim()).filter(Boolean))]; // daftar eksplisit (kosong = lepas semua unit)
+  if (wanted) target = [...new Set(wanted.map((w) => w.trim()).filter(Boolean))]; // explicit list (empty = leave all units)
   else if (!user.unit) target = led;
   else target = led.includes(user.unit) ? [user.unit, ...led.filter((n) => n !== user.unit)] : [user.unit];
 
@@ -188,7 +188,7 @@ export async function syncUnitHead(user: User, wanted?: string[] | null, q: DB =
   setLedUnits(user, target);
 }
 
-/** Unit utama (User.unit) Kepala Unit tetap salah satu unit yang masih dipimpinnya, atau kosong. */
+/** A Unit Head's primary unit (User.unit) stays one of the units they still lead, or empty. */
 export async function refreshPrimaryUnit(userId: number, q: DB = db()) {
   const [u] = await q.select().from(users).where(eq(users.id, userId));
   if (!u || u.role !== "unit_head") return;
@@ -201,7 +201,7 @@ export function appUrl(origin: string | null | undefined): string {
   return settings.PUBLIC_APP_URL.replace(/\/+$/, "");
 }
 
-// ------------------------------------------------------------------ status hari ini & rekap
+// ------------------------------------------------------------------ today's status & recap
 
 export async function approvedLeaveOn(userId: number, day: string, q: DB = db()) {
   const [r] = await q
@@ -219,7 +219,7 @@ export function shiftToday(a: Assignment | null) {
 }
 
 export async function todayStatus(user: User, at: Date = new Date()) {
-  // shift yang sedang berjalan / bisa check in (shift malam: tanggal mulainya), selain itu hari ini
+  // the shift currently running / open for check-in (night shift: its start date), otherwise today
   const days = await daysAround(user.id, at);
   const wd = await activeWorkDate(user, at, undefined, days);
   const { a, recs } = days.get(wd) ?? { a: null, recs: {} };
@@ -238,7 +238,7 @@ export async function todayStatus(user: User, at: Date = new Date()) {
 
 export async function monthSummary(userId: number, month: string | null, todayDay: string = todayFn()) {
   const [start, end] = monthBounds(month);
-  const upto = end < addDays(todayDay, 1) ? end : addDays(todayDay, 1); // hari ini ikut dihitung
+  const upto = end < addDays(todayDay, 1) ? end : addDays(todayDay, 1); // today is included
   const att = await db()
     .select()
     .from(attendances)
@@ -263,7 +263,7 @@ export async function monthSummary(userId: number, month: string | null, todayDa
   const late = insV.filter((a) => (a.lateMinutes ?? 0) > 0).length;
   const izin = [...leaveDay].filter(([d, k]) => k === "izin" && d < upto && !ins.has(d)).length;
   const sakit = [...leaveDay].filter(([d, k]) => k === "sakit" && d < upto && !ins.has(d)).length;
-  // alpa: hari berjadwal yang sudah lewat (bukan hari ini), tanpa absen & tanpa izin/sakit
+  // alpa (absent): past scheduled days (not today) with no attendance & no leave/sick leave
   const absent = [...scheduled].filter((d) => d < todayDay && !ins.has(d) && !leaveDay.has(d)).length;
   const rated = onTime + late;
   return {

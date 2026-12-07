@@ -1,7 +1,7 @@
 import { defineConfig } from "drizzle-kit";
 import { settings } from "./src/core/config";
 
-// npm run db:push -> menyamakan struktur tabel MySQL dengan src/db/schema.ts
+// npm run db:push -> syncs the MySQL table structure with src/db/schema.ts
 export default defineConfig({
   dialect: "mysql",
   schema: "./src/db/schema.ts",

@@ -6,7 +6,7 @@ import { Button, cx } from "./ui";
 
 export type DateRange = { from: string | null; to: string };
 
-/** Pemilih rentang tanggal: klik tanggal mulai lalu tanggal selesai (tidak bisa melewati hari ini). */
+/** Date range picker: click the start date, then the end date (cannot go past today). */
 export function DateRangePicker({ value, max, onChange, label }: { value: DateRange; max: string; onChange: (r: DateRange) => void; label?: string }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<{ a: string; b: string | null } | null>(null);
@@ -22,7 +22,7 @@ export function DateRangePicker({ value, max, onChange, label }: { value: DateRa
   const [y, m] = month.split("-").map(Number);
   const first = parseDate(`${month}-01`);
   const nDays = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const lead = (first.getUTCDay() + 6) % 7; // Senin di kolom pertama
+  const lead = (first.getUTCDay() + 6) % 7; // Monday in the first column
   const shift = (n: number) => {
     const d = new Date(Date.UTC(y, m - 1 + n, 1));
     setMonth(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
@@ -145,7 +145,7 @@ const PRESETS: { value: Preset; label: string }[] = [
   { value: "all", label: "Semua" },
 ];
 
-/** Filter waktu di kanan baris kontrol: preset (pill tab) + pemilih rentang tanggal. */
+/** Time filter on the right of the control row: presets (pill tabs) + date range picker. */
 export function DateFilter({ value, today, onChange, label }: { value: DateRange; today: string; onChange: (r: DateRange) => void; label?: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2">

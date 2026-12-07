@@ -1,4 +1,4 @@
-/** Error HTTP & validasi bergaya API lama: {"detail": "..."} dan 422 {"detail": [{loc, msg, type}]}. */
+/** HTTP & validation errors in the old API's style: {"detail": "..."} and 422 {"detail": [{loc, msg, type}]}. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ZodType } from "zod";
 
@@ -23,7 +23,7 @@ export function parse<T>(schema: ZodType<T>, data: unknown, where = "body"): T {
   throw new HttpError(422, detail);
 }
 
-/** Konteks per permintaan (AsyncLocalStorage): notifikasi diumumkan setelah handler berhasil. */
+/** Per-request context (AsyncLocalStorage): notifications are announced after the handler succeeds. */
 export type ReqStore = { notifyUids: Set<number>; pushes: number[]; actor?: { id: number; role: string; units: string[] | null } };
 export const reqStore = new AsyncLocalStorage<ReqStore>();
 

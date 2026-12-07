@@ -1,6 +1,6 @@
 import { metersPerPixel, offsetPx, tilesFor } from "@/lib/map";
 
-/** Peta mini: titik kantor + radius, dan titik lokasi presensi (bila ada). */
+/** Mini map: office point + radius, and the attendance location point (if any). */
 export function MiniMap({
   center,
   radiusM,

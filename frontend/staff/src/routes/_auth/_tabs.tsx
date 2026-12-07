@@ -9,14 +9,14 @@ import { useMe } from "../../lib/session";
 
 export const Route = createFileRoute("/_auth/_tabs")({ component: Tabs });
 
-/** Tab utama + bar navigasi bawah. */
+/** Main tabs + bottom nav bar. */
 function Tabs() {
   const me = useMe();
   const nav = useNavigate();
   const toast = useToast();
   const uid = me.data?.user.id;
   useEffect(() => {
-    if (uid) void syncPush(); // langganan push perangkat ini ikut akun yang sedang masuk
+    if (uid) void syncPush(); // this device's push subscription follows the signed-in account
   }, [uid]);
   const scan = () => {
     const g = attendanceGate(me.data?.today);

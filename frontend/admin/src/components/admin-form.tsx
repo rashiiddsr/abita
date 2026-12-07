@@ -32,7 +32,7 @@ export function AdminForm({ user, onClose }: { user: User | null; onClose: () =>
         email: f.email.trim().toLowerCase(),
         phone: `+62${f.phone}`,
         role: f.role,
-        // unit yang dipimpin Kepala Unit diatur di Kelola Unit; Admin SDM tidak terikat unit
+        // units led by a Unit Head are set in Kelola Unit (Manage Units); HR Admin is not bound to a unit
         ...(f.role === "unit_head" ? {} : { unit: null }),
       };
       if (edit) return api<User>(`/api/v1/admin/users/${user!.id}`, { method: "PUT", body }).then(() => null);
@@ -120,7 +120,7 @@ export function AdminForm({ user, onClose }: { user: User | null; onClose: () =>
   );
 }
 
-/** Aktifkan / nonaktifkan akun admin (Admin SDM). */
+/** Activate / deactivate an admin account (HR Admin). */
 export function useToggleAccount() {
   const qc = useQueryClient();
   const toast = useToast();

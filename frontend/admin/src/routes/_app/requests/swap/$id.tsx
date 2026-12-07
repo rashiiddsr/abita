@@ -41,7 +41,7 @@ function TukarShiftDetail() {
   const peerDeclined = w.peer_status === "declined";
   const steps: Step[] = [
     { title: "Diajukan", who: w.name ?? "—", at: w.created_at, note: w.reason, state: "done" },
-    // langkah rekan hanya untuk pengajuan lama; pengajuan baru langsung diputuskan Kepala Unit
+    // the colleague step only applies to old requests; new requests go straight to the Unit Head
     ...(w.target_name && w.peer_status
       ? [
           {

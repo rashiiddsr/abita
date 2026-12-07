@@ -1,9 +1,9 @@
 /**
- * Isi database:
- *   npm run db:seed                  -> akun bawaan Admin SDM saja (adminsdm@gmail.com / adminsdm123), bila belum ada
- *   npm run db:seed -- --reset       -> KOSONGKAN SEMUA tabel (data, absensi, log, pengaturan) lalu buat akun bawaan
- *   npm run db:seed:demo             -> + data contoh: kantor, unit, akun per peran, staff, jenis shift, jadwal (dipakai tes)
- * Akun bawaan bisa diganti lewat SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD. Kata sandi akun yang sudah ada tidak diubah.
+ * Database seeding:
+ *   npm run db:seed                  -> default HR Admin account only (adminsdm@gmail.com / adminsdm123), if it doesn't exist yet
+ *   npm run db:seed -- --reset       -> EMPTIES ALL tables (data, attendance, logs, settings) then creates the default account
+ *   npm run db:seed:demo             -> + sample data: office, units, one account per role, staff, shift types, schedules (used by tests)
+ * The default account can be changed via SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD. Passwords of existing accounts are not changed.
  */
 import { and, eq, or } from "drizzle-orm";
 import { hashPassword } from "../src/core/auth";
@@ -16,7 +16,7 @@ import { ledUnitsOf, syncUnitHead } from "../src/domain/services";
 const { offices, units, users, shiftTypes, shiftAssignments } = schema;
 
 const UNITS = ["Farmasi Rawat Jalan", "Rekam Medis", "IGD"];
-// kode, nama, email, sandi uji, peran, unit
+// code, name, email, test password, role, unit
 const ADMINS: [string, string, string, string, string, string | null][] = [
   ["admin", "Administrator SDM", "sdm@example.com", "admin123", "admin", null],
   ["sdm.uji", "Admin SDM Uji", "sdm.uji@example.com", "XuNkTetkCDb8", "admin", null],
@@ -24,7 +24,7 @@ const ADMINS: [string, string, string, string, string, string | null][] = [
   ["KU-RM", "Dewi Anggraini", "kepala.rm@example.com", "kepala123", "unit_head", "Rekam Medis"],
   ["KU-IGD", "dr. Andi Pratama", "kepala.igd@example.com", "kepala123", "unit_head", "IGD"],
 ];
-// NIK, nama, email, sandi uji, tipe, unit, institusi/vendor
+// employee ID (NIK), name, email, test password, type, unit, institution/vendor
 const STAFF: [string, string, string, string, string, string, string][] = [
   ["20260001", "Budi Santoso", "budi@example.com", "budi123", "magang", "Farmasi Rawat Jalan", "Universitas Batam (UNIBA)"],
   ["20260002", "Siti Rahayu", "siti@example.com", "siti123", "outsourcing", "Rekam Medis", "PT Mitra Layanan"],
@@ -38,7 +38,7 @@ const SHIFT_TYPES: [string, string, string, string][] = [
 const ADMIN_EMAIL = (process.env.SEED_ADMIN_EMAIL || "adminsdm@gmail.com").toLowerCase();
 const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || "adminsdm123";
 
-/** Semua tabel di database ini dikosongkan (TRUNCATE: id mulai dari 1 lagi). */
+/** Empties every table in this database (TRUNCATE: ids start from 1 again). */
 async function resetAll() {
   const conn = await pool().getConnection();
   try {
@@ -52,18 +52,18 @@ async function resetAll() {
   }
 }
 
-/** Akun bawaan Admin SDM (tanpa kantor/unit; kantor diatur di Pengaturan › Lokasi presensi). */
+/** Default HR Admin account (no office/unit; the office is set in Pengaturan › Lokasi presensi (Settings › Attendance location)). */
 async function defaultAdmin() {
   const [u] = await db().select().from(users).where(or(eq(users.email, ADMIN_EMAIL), eq(users.employeeCode, ADMIN_EMAIL)));
-  if (u) return console.log(`Admin SDM ${ADMIN_EMAIL} already exists (password unchanged).`);
+  if (u) return console.log(`HR Admin ${ADMIN_EMAIL} already exists (password unchanged).`);
   await db()
     .insert(users)
     .values({ employeeCode: ADMIN_EMAIL, name: "Admin SDM", email: ADMIN_EMAIL, passwordHash: await hashPassword(ADMIN_PASSWORD), role: "admin", employmentType: "tetap", isActive: true, mustChangePassword: false });
-  console.log(`Admin SDM created: ${ADMIN_EMAIL} / ${ADMIN_PASSWORD}`);
+  console.log(`HR Admin created: ${ADMIN_EMAIL} / ${ADMIN_PASSWORD}`);
 }
 
 async function account(officeId: number, code: string, name: string, email: string, pw: string, role: string) {
-  // akun yang sudah ada dikenali dari email (NIK lama seperti EMP001 tetap dipakai, tidak diubah)
+  // existing accounts are recognized by email (old employee IDs like EMP001 are kept, not changed)
   const [u] = await db().select().from(users).where(or(eq(users.email, email), eq(users.employeeCode, code)));
   if (u) return { user: u, created: false };
   const [{ id }] = await db()
@@ -81,11 +81,11 @@ async function main() {
   await pool().end();
 }
 
-/** Data contoh untuk pengembangan & tes otomatis. */
+/** Sample data for development & automated tests. */
 async function demo() {
   let [office] = await db().select().from(offices).limit(1);
   if (!office) {
-    // ubah lewat dasbor: Pengaturan › Lokasi presensi
+    // change it in the dashboard: Pengaturan › Lokasi presensi (Settings › Attendance location)
     await db().insert(offices).values({ name: settings.ORG_NAME, lat: 1.1301, lng: 104.0529, radiusM: settings.DEFAULT_RADIUS_M, address: "Batam Kota" });
     [office] = await db().select().from(offices).limit(1);
   }
@@ -95,7 +95,7 @@ async function demo() {
   for (const [code, name, email, pw, role, unit] of ADMINS) {
     const { user, created } = await account(office.id, code, name, email, pw, role);
     if (!user.employmentType) await db().update(users).set({ employmentType: "tetap" }).where(eq(users.id, user.id));
-    // Kepala Unit uji yang belum memimpin unit apa pun dipasang ke unitnya (satu unit boleh punya beberapa kepala)
+    // a test Unit Head who doesn't lead any unit yet is assigned to their unit (a unit may have several heads)
     if (role === "unit_head" && unit && !(await ledUnitsOf(user)).length) {
       await db().update(users).set({ unit }).where(eq(users.id, user.id));
       await syncUnitHead({ ...user, unit });
@@ -118,7 +118,7 @@ async function demo() {
       types.set(name, (await db().select().from(shiftTypes).where(eq(shiftTypes.name, name)))[0]);
     }
   }
-  // jadwal contoh untuk staff seed: awal bulan ini s.d. 3 minggu ke depan, Minggu libur
+  // sample schedule for the seeded staff: start of this month through 3 weeks ahead, Sundays off
   const pattern = ["Pagi", "Pagi", "Siang", "Pagi", "Siang", "Pagi", null];
   let added = 0;
   for (const [i, [code]] of STAFF.entries()) {

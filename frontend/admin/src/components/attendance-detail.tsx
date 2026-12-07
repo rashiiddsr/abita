@@ -21,7 +21,7 @@ export function AttendanceDrawer({ userId, date, onClose }: { userId: number | n
   const r = d?.row;
   const s = useSession();
   const [fix, setFix] = useState(false);
-  // koreksi absensi: hanya Kepala Unit (unit karyawan), sampai hari ini; Admin SDM memantau
+  // attendance correction: Unit Head only (the staff member's unit), up to today; HR Admin monitors
   const canFix = s.isHead && !!d && d.date <= todayWib();
   return (
     <>
@@ -66,7 +66,7 @@ function DetailBody({ d }: { d: DailyDetail }) {
     { label: "Check out", value: r.check_out ?? "—", icon: LogOut, c: outTimeColor(r.out_diff_min), sub: r.check_out ? diffLabel(r.out_diff_min) : null },
     { label: "Durasi", value: duration(r.check_in, r.check_out), icon: Timer, c: undefined, sub: null },
   ];
-  // riwayat: percobaan, catatan absensi, koreksi
+  // history: attempts, attendance records, corrections
   const timeline = [
     ...d.attempts.map((a) => ({
       t: a.time,
@@ -209,7 +209,7 @@ function DetailBody({ d }: { d: DailyDetail }) {
   );
 }
 
-/** Ubah / isi jam check in & check out satu tanggal (Kepala Unit), dengan alasan yang dikirim ke karyawan. */
+/** Edit / fill in check-in & check-out times for one date (Unit Head), with a reason sent to the staff member. */
 function CorrectModal({ d, onClose }: { d: DailyDetail; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -222,7 +222,7 @@ function CorrectModal({ d, onClose }: { d: DailyDetail; onClose: () => void }) {
         body: {
           user_id: r.user_id,
           date: d.date,
-          // hanya jam yang diubah yang dikirim
+          // only changed times are sent
           check_in: f.in && f.in !== r.check_in ? f.in : null,
           check_out: f.out && f.out !== r.check_out ? f.out : null,
           reason: f.reason.trim(),

@@ -4,7 +4,7 @@ import { cx } from "./ui";
 
 export type RowAction = { label: string; icon?: ReactNode; danger?: boolean; onClick: () => void; hidden?: boolean };
 
-/** Tombol ⋮ dengan menu aksi. Menu memakai posisi fixed agar tidak terpotong tabel yang bisa digulir. */
+/** ⋮ button with an action menu. The menu uses fixed positioning so scrollable tables don't clip it. */
 export function RowMenu({ actions, label = "Aksi" }: { actions: RowAction[]; label?: string }) {
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const items = actions.filter((a) => !a.hidden);

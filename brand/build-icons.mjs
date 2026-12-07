@@ -1,5 +1,5 @@
-// Membuat semua ikon ABiTA dari SVG sumber di folder ini.
-//   npm run icons   (dari folder frontend; sharp ada di devDependencies)
+// Builds all ABiTA icons from the source SVGs in this folder.
+//   npm run icons   (from the frontend folder; sharp is in devDependencies)
 import { createRequire } from "node:module";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,7 +10,7 @@ const root = join(here, "..");
 const sharp = createRequire(join(root, "package.json"))("sharp");
 
 const mark = readFileSync(join(here, "abita-mark.svg"));
-// Maskable (PWA/Android adaptif): latar penuh, simbol di zona aman 60%
+// Maskable (PWA/Android adaptive): full background, symbol inside the 60% safe zone
 const maskable = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12A3B0"/><stop offset="1" stop-color="#005A64"/></linearGradient></defs>
   <rect width="64" height="64" fill="url(#g)"/>
@@ -27,7 +27,7 @@ async function out(path, svg, size) {
   console.log("  ", path.replace(root, "").replaceAll("\\", "/"), `${size}px`);
 }
 
-/** favicon.ico berisi PNG (didukung semua browser modern). */
+/** favicon.ico containing PNGs (supported by all modern browsers). */
 async function ico(path, sizes) {
   const imgs = await Promise.all(sizes.map((s) => png(mark, s)));
   const head = Buffer.alloc(6 + 16 * imgs.length);
@@ -49,7 +49,7 @@ async function ico(path, sizes) {
   console.log("  ", path.replace(root, "").replaceAll("\\", "/"), sizes.join("/") + "px");
 }
 
-console.log("Dasbor (admin/public)");
+console.log("Dashboard (admin/public)");
 copyFileSync(join(here, "abita-mark.svg"), join(root, "admin/public/icon.svg"));
 await out(join(root, "admin/public/apple-icon.png"), mark, 180);
 await ico(join(root, "admin/public/favicon.ico"), [16, 32, 48]);
@@ -58,14 +58,14 @@ await out(join(root, "admin/public/icons/Icon-512.png"), mark, 512);
 await out(join(root, "admin/public/icons/Icon-maskable-192.png"), maskable, 192);
 await out(join(root, "admin/public/icons/Icon-maskable-512.png"), maskable, 512);
 
-console.log("Aplikasi karyawan (staff/public)");
+console.log("Staff app (staff/public)");
 copyFileSync(join(here, "abita-mark.svg"), join(root, "staff/public/abita-mark.svg"));
 await out(join(root, "staff/public/icons/Icon-192.png"), mark, 192);
 await out(join(root, "staff/public/icons/Icon-512.png"), mark, 512);
 await out(join(root, "staff/public/icons/Icon-maskable-192.png"), maskable, 192);
 await out(join(root, "staff/public/icons/Icon-maskable-512.png"), maskable, 512);
 
-console.log("Ekspor (brand/png)");
+console.log("Export (brand/png)");
 for (const s of [1024, 512]) await out(join(here, `png/abita-mark-${s}.png`), mark, s);
 await out(join(here, "png/abita-maskable-1024.png"), maskable, 1024);
 for (const name of ["abita-logo", "abita-logo-white"]) {

@@ -1,7 +1,7 @@
 import { hoursSince } from "./format";
 import type { LeaveOut } from "./types";
 
-/** Penanggung jawab pengajuan: selalu Kepala Unit dari unit karyawan (satu tahap). */
+/** Request approver: always the Unit Head of the staff member's unit (single step). */
 export function reviewerLine(r: LeaveOut, headOf: (u: string | null) => string | null) {
   if (r.status !== "pending") return { name: r.reviewer_name ?? "—", role: "Kepala Unit" };
   const head = headOf(r.unit);

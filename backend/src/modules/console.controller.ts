@@ -1,4 +1,4 @@
-/** Dasbor admin: ringkasan, absensi harian & rentang, karyawan, unit, pengaturan, SMTP. */
+/** Admin dashboard: overview, daily & range attendance, staff, units, settings, SMTP. */
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, min, ne, sql } from "drizzle-orm";
@@ -60,7 +60,7 @@ import { defaultOffice, getUser } from "./admin.controller";
 const { users, units, unitHeads, attendances, attempts, auditLogs, leaveRequests, swapRequests, shiftAssignments, offices, appSettings } = schema;
 const MAX_RANGE_DAYS = 366;
 
-const publicSettings = (v: Record<string, unknown>) => Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith("smtp_"))); // rahasia SMTP tidak pernah ke browser
+const publicSettings = (v: Record<string, unknown>) => Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith("smtp_"))); // SMTP secrets never go to the browser
 
 function monthOrThrow(month: string | undefined) {
   if (month && !/^\d{4}-\d{2}$/.test(month)) throw new HttpError(422, "Format bulan harus YYYY-MM.");
@@ -72,7 +72,7 @@ async function smtpOut() {
   return { host: c.host || "", port: c.port || 587, encryption: c.encryption || "tls", username: c.username || "", has_password: !!c.password, sender: c.sender || "" };
 }
 
-/** Unit yang hanya tercatat di profil staff dibuatkan barisnya. */
+/** Units recorded only in staff profiles get a row created. */
 async function syncUnits() {
   const have = new Set((await db().select({ n: units.name }).from(units)).map((r) => r.n));
   const names = await db()
@@ -97,7 +97,7 @@ async function unitOut(un: typeof units.$inferSelect) {
 }
 
 /**
- * Tetapkan daftar Kepala Unit sebuah unit (boleh lebih dari satu). Kepala lain tidak terpengaruh.
+ * Set a unit's list of Unit Heads (may be more than one). Other heads are unaffected.
  */
 async function setUnitHeads(un: typeof units.$inferSelect, headIds: number[]) {
   const want = [...new Set(headIds)];
@@ -113,10 +113,10 @@ async function setUnitHeads(un: typeof units.$inferSelect, headIds: number[]) {
     await db()
       .insert(unitHeads)
       .values(add.map((userId) => ({ unitId: un.id, userId })));
-  for (const id of [...drop, ...add]) await refreshPrimaryUnit(id); // unit utama kepala ikut menyesuaikan
+  for (const id of [...drop, ...add]) await refreshPrimaryUnit(id); // the heads' primary unit is adjusted too
 }
 
-/** Calon Kepala Unit baru sebuah unit: harus akun Kepala Unit yang aktif. */
+/** A unit's new Unit Head candidates: must be active Unit Head accounts. */
 async function checkNewHeads(ids: number[]) {
   for (const id of ids) {
     const h = await getUser(id);
@@ -125,11 +125,11 @@ async function checkNewHeads(ids: number[]) {
   }
 }
 
-@ApiTags("Admin · Dasbor, unit & pengaturan")
+@ApiTags("Admin · Dashboard, units & settings")
 @Controller("admin")
 @Roles("manager")
 export class ConsoleController {
-  // ============================================================ absensi harian
+  // ============================================================ daily attendance
 
   @Get("daily")
   @Returns(DailyRow, { list: true })
@@ -150,8 +150,8 @@ export class ConsoleController {
   }
 
   /**
-   * Koreksi absensi (Kepala Unit dari unit karyawan): ubah / isi jam check in & check out satu tanggal, dengan alasan.
-   * Tercatat sebagai "manual", masuk riwayat (audit) dan karyawan diberi tahu. Paling lama 62 hari ke belakang.
+   * Attendance correction (Unit Head of the staff member's unit): change / fill in check-in & check-out times for one date, with a reason.
+   * Recorded as "manual", logged in the history (audit), and the staff member is notified. At most 62 days back.
    */
   @Post("attendance/correct")
   @Returns(DailyDetail)
@@ -170,7 +170,7 @@ export class ConsoleController {
     const at = (hm: string, day = d) => combine(day, hms(hm));
     const inAt = body.check_in ? at(body.check_in) : (recs.in?.checkedAt ?? null);
     let outAt = body.check_out ? at(body.check_out) : (recs.out?.checkedAt ?? null);
-    if (body.check_out && inAt && outAt && outAt <= inAt) outAt = at(body.check_out, addDays(d, 1)); // pulang lewat tengah malam
+    if (body.check_out && inAt && outAt && outAt <= inAt) outAt = at(body.check_out, addDays(d, 1)); // check-out past midnight
     if (outAt && !inAt) throw new HttpError(422, "Isi jam check in terlebih dahulu.");
     if (inAt && outAt && outAt <= inAt) throw new HttpError(422, "Jam check out harus setelah check in.");
     if (inAt && outAt && outAt.getTime() - inAt.getTime() > 24 * 3600_000) throw new HttpError(422, "Check out lebih dari 24 jam setelah check in.");
@@ -188,7 +188,7 @@ export class ConsoleController {
       const cur = recs[type];
       const before = cur ? hhmm(cur.checkedAt) : null;
       const after = hhmm(when)!;
-      if (cur && cur.checkedAt.getTime() === when.getTime() && cur.source === "manual") continue; // tidak berubah
+      if (cur && cur.checkedAt.getTime() === when.getTime() && cur.source === "manual") continue; // unchanged
       const set = {
         checkedAt: when,
         source: "manual",
@@ -271,7 +271,7 @@ export class ConsoleController {
     };
   }
 
-  // ============================================================ ringkasan
+  // ============================================================ overview
 
   @Get("dashboard")
   @Returns(Dashboard)
@@ -331,7 +331,7 @@ export class ConsoleController {
         izin: v.izin ?? 0,
         sakit: v.sakit ?? 0,
       }));
-    // aktivitas terbaru hari ini
+    // today's latest activity
     const ids = staff.map((u) => u.id);
     const byId = new Map(staff.map((u) => [u.id, u]));
     const feed: { name: string; unit: string | null; shift: string | null; act: string; time: string | null; at: Date; kind: string; location_ok: boolean | null; face_ok: boolean | null }[] = [];
@@ -407,9 +407,9 @@ export class ConsoleController {
     };
   }
 
-  // ============================================================ karyawan
+  // ============================================================ staff
 
-  /** Daftar karyawan (staff) + rekap bulan ini, termasuk yang nonaktif. */
+  /** Staff list + this month's recap, including inactive staff. */
   @Get("staff")
   @Returns(StaffRow, { list: true })
   async staff(@Query("unit") unit: string | undefined, @Query("month") month: string | undefined, @Me() me: User) {
@@ -458,7 +458,7 @@ export class ConsoleController {
     };
   }
 
-  // ============================================================ unit & kepala unit
+  // ============================================================ units & unit heads
 
   @Get("units")
   @Returns(UnitOut, { list: true })
@@ -479,7 +479,7 @@ export class ConsoleController {
   async createUnit(@Body({ schema: UnitIn }) body: z.output<typeof UnitIn>, @Me() me: User) {
     const name = body.name.trim();
     if (!body.head_user_ids.length) throw new HttpError(422, "Pilih minimal satu Kepala Unit untuk unit baru.");
-    await checkNewHeads([...new Set(body.head_user_ids)]); // sebelum unit dibuat, agar tidak ada unit setengah jadi
+    await checkNewHeads([...new Set(body.head_user_ids)]); // before the unit is created, so there are no half-made units
     if (
       (
         await db()
@@ -514,7 +514,7 @@ export class ConsoleController {
         ).length
       )
         throw new HttpError(409, "Unit dengan nama ini sudah ada.");
-      await db().update(users).set({ unit: name }).where(eq(users.unit, un.name)); // ikut ganti nama di profil
+      await db().update(users).set({ unit: name }).where(eq(users.unit, un.name)); // rename in profiles too
       await db().update(units).set({ name }).where(eq(units.id, id));
       un = { ...un, name };
     }
@@ -542,7 +542,7 @@ export class ConsoleController {
     for (const h of heads) await refreshPrimaryUnit(h);
   }
 
-  // ============================================================ pengaturan
+  // ============================================================ settings
 
   @Get("settings")
   @Returns(AppSettings)
@@ -589,13 +589,13 @@ export class ConsoleController {
       smtp_sender: body.sender.trim(),
     };
     if (body.password != null) vals.smtp_password = body.password;
-    // string kosong tetap disimpan agar bisa dikosongkan
+    // empty strings are still saved so fields can be cleared
     for (const [k, v] of Object.entries(vals)) {
       const [row] = await db().select({ k: appSettings.key }).from(appSettings).where(eq(appSettings.key, k));
       if (row) await db().update(appSettings).set({ value: { v }, updatedAt: new Date() }).where(eq(appSettings.key, k));
       else await db().insert(appSettings).values({ key: k, value: { v } });
     }
-    await putSettings({}); // segarkan cache
+    await putSettings({}); // refresh cache
     await audit(me, "smtp_update", "settings", null, Object.fromEntries(Object.entries(vals).filter(([k]) => k !== "smtp_password")));
     return smtpOut();
   }
@@ -615,8 +615,8 @@ export class ConsoleController {
     return { message: `Email uji dikirim ke ${to}. Periksa kotak masuk atau folder spam.` };
   }
 
-  // ============================================================ absensi rentang tanggal (> 1 hari)
-  // Ringkasan per karyawan dulu; rincian harian dimuat hanya saat baris dibuka (/attendance/days).
+  // ============================================================ date-range attendance (> 1 day)
+  // Per-staff summary first; the daily breakdown is loaded only when a row is expanded (/attendance/days).
 
   @Get("attendance/summary")
   @Returns(RangeSummary)
@@ -627,7 +627,7 @@ export class ConsoleController {
     const end = minDay(to && zDay.safeParse(to).success ? to : t, t);
     let start = from && zDay.safeParse(from).success ? from : null;
     if (!start) {
-      // "Semua": sejak catatan paling awal, maksimal 1 tahun
+      // "Semua" (All): since the earliest record, at most 1 year
       const ids = staff.map((u) => u.id);
       let first: string | null = null;
       if (ids.length) {
@@ -666,7 +666,7 @@ export class ConsoleController {
     return { start, end, rows };
   }
 
-  /** Rincian harian satu karyawan untuk baris yang dibuka (terbaru di atas). */
+  /** Daily breakdown of one staff member for the expanded row (newest first). */
   @Get("attendance/days")
   @Returns(StaffDay, { list: true })
   @Roles("monitor")

@@ -1,10 +1,10 @@
 /**
- * Perubahan struktur kecil yang aman diulang, dijalankan saat API menyala (dan oleh seed) agar database lama
- * (mis. di hosting) tidak perlu `npm run db:push` manual.
+ * Small, idempotent schema changes, run at API start (and by the seed) so older databases
+ * (e.g. on hosting) don't need a manual `npm run db:push`.
  */
 import type mysql from "mysql2/promise";
 
-/** Semua perubahan struktur di bawah, berurutan. */
+/** All the schema changes below, in order. */
 export async function ensureSchema(pool: mysql.Pool) {
   await ensureUnitHeads(pool);
   await ensurePushSubscriptions(pool);
@@ -12,7 +12,7 @@ export async function ensureSchema(pool: mysql.Pool) {
   await ensureFiles(pool);
 }
 
-/** Tabel unit_heads (banyak Kepala Unit per unit); kolom lama units.head_user_id dipindah ke sana lalu dihapus. */
+/** unit_heads table (many Unit Heads per unit); the old units.head_user_id column is moved there, then dropped. */
 export async function ensureUnitHeads(pool: mysql.Pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS unit_heads (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -22,7 +22,7 @@ export async function ensureUnitHeads(pool: mysql.Pool) {
     UNIQUE KEY uq_unit_head (unit_id, user_id),
     KEY ix_unit_head_user (user_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
-  // kolom lama units.head_user_id (satu kepala per unit): pindahkan isinya lalu hapus kolomnya
+  // old units.head_user_id column (one head per unit): move its data, then drop the column
   const [cols] = (await pool.query("SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'units' AND COLUMN_NAME = 'head_user_id'")) as unknown as [{ n: number }[]];
   if (Number(cols[0].n)) {
     await pool.query("INSERT IGNORE INTO unit_heads (unit_id, user_id, created_at) SELECT id, head_user_id, UTC_TIMESTAMP(3) FROM units WHERE head_user_id IS NOT NULL");
@@ -30,7 +30,7 @@ export async function ensureUnitHeads(pool: mysql.Pool) {
   }
 }
 
-/** Tabel push_subscriptions (Web Push aplikasi karyawan). */
+/** push_subscriptions table (staff app Web Push). */
 export async function ensurePushSubscriptions(pool: mysql.Pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS push_subscriptions (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -46,16 +46,16 @@ export async function ensurePushSubscriptions(pool: mysql.Pool) {
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 }
 
-/** Kolom users.session_version (sesi lama tidak berlaku setelah kata sandi diganti / direset). */
+/** users.session_version column (old sessions become invalid after a password change / reset). */
 export async function ensureSessionVersion(pool: mysql.Pool) {
   const [cols] = (await pool.query("SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'session_version'")) as unknown as [{ n: number }[]];
   if (!Number(cols[0].n)) await pool.query("ALTER TABLE users ADD COLUMN session_version INT NOT NULL DEFAULT 0");
 }
 
-/** Kategori awal file karyawan (hanya saat tabel masih kosong). */
+/** Initial staff file categories (only while the table is empty). */
 export const DEFAULT_FILE_CATEGORIES = ["Identitas", "Kontrak kerja", "STR / SIP", "Sertifikat", "Lainnya"];
 
-/** Tabel dokumen: file_categories, file_folders (file perusahaan), files. */
+/** Document tables: file_categories, file_folders (company files), files. */
 export async function ensureFiles(pool: mysql.Pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS file_categories (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -94,7 +94,7 @@ export async function ensureFiles(pool: mysql.Pool) {
     KEY ix_files_folder (folder_id),
     KEY ix_files_owner (owner_id, category_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
-  // kolom pengingat (ditambahkan setelah tabel pertama dibuat)
+  // reminder columns (added after the table was first created)
   const cols: [string, string][] = [
     ["notify_pending", "TINYINT(1) NOT NULL DEFAULT 0"],
     ["reminder_date", "DATE NULL"],

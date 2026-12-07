@@ -1,4 +1,4 @@
-/** Baris file & folder untuk menu Dokumen (hanya baca: file diunggah Admin SDM). */
+/** File & folder rows for the "Dokumen" (Documents) menu (read-only: files are uploaded by HR Admin). */
 import { File, FileImage, FileSpreadsheet, FileText, Folder, Presentation } from "lucide-react";
 import { fileUrl } from "../lib/api";
 import { fmtDateMed } from "../lib/format";
@@ -17,7 +17,7 @@ const KIND: Record<string, [typeof File, Tone]> = {
   ".pptx": [Presentation, "warn"],
 };
 
-/** Tanggal WIB dari waktu ISO (UTC). */
+/** WIB date from an ISO (UTC) timestamp. */
 const wibDay = (ts: string) => new Date(Date.parse(ts) + 7 * 3600_000).toISOString().slice(0, 10);
 
 export function fmtSize(bytes: number): string {
@@ -25,7 +25,7 @@ export function fmtSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
 }
 
-/** PDF & gambar dibuka di tab baru; format Office langsung diunduh. */
+/** PDFs & images open in a new tab; Office formats download directly. */
 export const openFile = (f: FileOut) => window.open(fileUrl(`/files/${f.id}${f.inline ? "" : "?download=1"}`), "_blank", "noopener");
 
 export function FileRow({ f }: { f: FileOut }) {

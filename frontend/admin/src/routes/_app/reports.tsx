@@ -32,7 +32,7 @@ function LaporanPage() {
   const today = useMounted(() => todayWib());
   const [tab, setTabState] = useState<Tab>("hadir");
   const [period, setPeriod] = useState<"mingguan" | "bulanan">("bulanan");
-  const [refSel, setRef] = useState<string | null>(null); // YYYY-MM atau tanggal Senin
+  const [refSel, setRef] = useState<string | null>(null); // YYYY-MM or a Monday date
   const [unitSel, setUnitSel] = useState("all");
   const [tipeSel, setTipe] = useState("all");
   const [status, setStatus] = useState("all");
@@ -43,7 +43,7 @@ function LaporanPage() {
     if (!today) return [];
     if (period === "bulanan") {
       const [y, m] = today.split("-").map(Number);
-      // laporan jadwal juga menampilkan bulan depan (sedang disusun)
+      // the schedule report also shows next month (in progress)
       const lead = tab === "jadwal" ? 1 : 0;
       return [...Array(6 + lead)].map((_, i) => {
         const d = new Date(Date.UTC(y, m - 1 - i + lead, 1));
@@ -57,7 +57,7 @@ function LaporanPage() {
       return { value: a, label: fmtRange(a, addDays(a, 6)) };
     });
   }, [today, period, tab]);
-  // periode terpilih harus ada di daftar (berganti saat Mingguan/Bulanan diubah)
+  // the selected period must be in the list (changes when switching Mingguan/Bulanan, weekly/monthly)
   const ref = refSel && dateOpts.some((o) => o.value === refSel) ? refSel : (dateOpts[0]?.value ?? null);
   const setTab = (t: Tab) => {
     setTabState(t);
@@ -431,7 +431,7 @@ function ScheduleBars({ r }: { r: ScheduleReport }) {
   );
 }
 
-/** Status terbit jadwal per unit terhadap batas terbit. */
+/** Schedule publication status per unit against the publish deadline. */
 function ScheduleUnits({ r }: { r: ScheduleReport }) {
   return (
     <Card className="overflow-hidden">
@@ -466,7 +466,7 @@ function ScheduleUnits({ r }: { r: ScheduleReport }) {
   );
 }
 
-/** Pengajuan per unit: jumlah, status, dan rata-rata waktu keputusan Kepala Unit. */
+/** Requests per unit: count, status, and the Unit Head's average decision time. */
 function RequestUnits({ r }: { r: RequestReport }) {
   return (
     <Card className="overflow-hidden">

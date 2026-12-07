@@ -1,4 +1,4 @@
-/** Klien HTTP untuk tes: masuk sebagai akun seed (cookie) atau langsung dengan token. */
+/** HTTP client for tests: signs in as a seed account (cookie) or directly with a token. */
 import mysql from "mysql2/promise";
 
 export const BASE = "http://127.0.0.1:3099/api/v1";
@@ -30,7 +30,7 @@ export class Client {
     try {
       parsed = text ? JSON.parse(text) : null;
     } catch {
-      /* bukan JSON */
+      /* not JSON */
     }
     return { status: r.status, body: parsed as T, headers: r.headers };
   }
@@ -40,7 +40,7 @@ export class Client {
   del = <T = any>(p: string) => this.req<T>("DELETE", p); // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
-/** Akun seed (scripts/seed.ts). */
+/** Seed accounts (scripts/seed.ts). */
 export const ACC = {
   sdm: ["sdm@example.com", "admin123"],
   kaFarmasi: ["kepala.farmasi@example.com", "kepala123"],
@@ -54,7 +54,7 @@ export async function as(who: keyof typeof ACC): Promise<Client> {
   const [id, pw] = ACC[who];
   const staff = who === "budi" || who === "rina";
   const r = await c.post(staff ? "/auth/app-login" : "/auth/web-login", { employee_code: id, password: pw });
-  if (r.status !== 200) throw new Error(`login ${who} gagal: ${r.status} ${JSON.stringify(r.body)}`);
+  if (r.status !== 200) throw new Error(`login ${who} failed: ${r.status} ${JSON.stringify(r.body)}`);
   return c;
 }
 
@@ -72,7 +72,7 @@ export async function closeDb() {
   pool = null;
 }
 
-/** Tanggal kerja WIB "YYYY-MM-DD" + n hari. */
+/** WIB working date "YYYY-MM-DD" + n days. */
 export function wib(n = 0): string {
   const d = new Date(Date.now() + 7 * 3600_000 + n * 86400_000);
   return d.toISOString().slice(0, 10);

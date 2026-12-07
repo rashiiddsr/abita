@@ -4,7 +4,7 @@ import { EMP_STATUS, ROLE_LABEL, ROLE_TONE } from "@/lib/status";
 import type { User } from "@/lib/types";
 import { Avatar, Drawer, GreyTag, Pill, Tag, cx } from "./ui";
 
-/** Detail akun admin (Kelola Admin): panel kanan, tata letak sama dengan Detail absensi. */
+/** Admin account detail (Kelola Admin): right-hand panel, same layout as the attendance Detail. */
 export function AdminDetailDrawer({ user: u, onClose }: { user: User | null; onClose: () => void }) {
   return (
     <Drawer open={!!u} onClose={onClose} title="Detail admin">

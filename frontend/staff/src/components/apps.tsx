@@ -1,4 +1,4 @@
-/** Menu aplikasi: satu daftar fitur untuk ikon beranda dan halaman Semua menu. */
+/** App menu: a single feature list for the home icons and the "Semua menu" (All menu) page. */
 import { Bell, ChartPie, ClipboardList, FileText, FolderOpen, History, LayoutGrid, MessageCircle, Repeat2, ScanFace, Thermometer, UserCog } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { attendanceGate } from "../lib/attendance-gate";
@@ -29,7 +29,7 @@ export const APPS: Record<AppId, App> = {
   akun: { id: "akun", label: "Akun", icon: <UserCog size={22} />, tone: "muted", to: "/account" },
 };
 
-/** Ikon di beranda (maks. 7 + Semua). */
+/** Home screen icons (max. 7 + "Semua"). */
 export const HOME_APPS: AppId[] = ["izin", "sakit", "tukar", "riwayat", "dokumen", "rekap", "notifikasi"];
 
 export const APP_GROUPS: { title: string; apps: AppId[] }[] = [
@@ -38,7 +38,7 @@ export const APP_GROUPS: { title: string; apps: AppId[] }[] = [
   { title: "Lainnya", apps: ["dokumen", "notifikasi", "helpdesk", "akun"] },
 ];
 
-/** Membuka fitur: pindah halaman atau membuka lembar formulir. Render `sheets` sekali di halaman pemakai. */
+/** Opens a feature: navigates to a page or opens a form sheet. Render `sheets` once on the consuming page. */
 export function useApps() {
   const me = useMe();
   const nav = useNavigate();
@@ -81,7 +81,7 @@ export function AppTile({ icon, tone, label, onClick }: { icon: ReactNode; tone:
   );
 }
 
-/** Kisi 4 kolom; `more` menambah tile "Semua" yang membuka halaman Semua menu. */
+/** 4-column grid; `more` adds a "Semua" (All) tile that opens the All menu page. */
 export function AppGrid({ ids, onOpen, more }: { ids: AppId[]; onOpen: (id: AppId) => void; more?: () => void }) {
   return (
     <div className="grid grid-cols-4 gap-y-3">

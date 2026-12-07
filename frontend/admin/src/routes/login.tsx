@@ -1,15 +1,17 @@
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Check, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { Link, useRouter } from "@/lib/nav";
 import { useEffect, useState, type FormEvent } from "react";
 import { AuthAlert, AuthButton, AuthField, AuthShell, EMAIL_RE } from "@/components/auth-shell";
+import { GoogleSignIn } from "@/components/google-signin";
 import { cx } from "@/components/ui";
 import { ApiError, api, apiUrl } from "@/lib/api";
 import { holdLoginPassword } from "@/lib/login-handoff";
-import type { Me } from "@/lib/types";
+import type { AppConfig, Me } from "@/lib/types";
 
 export const Route = createFileRoute("/login")({
-  // sudah masuk sebagai Admin SDM / Kepala Unit -> langsung ke dashboard (sesi karyawan tetap boleh masuk ulang di sini)
+  // already signed in as HR Admin / Unit Head -> straight to the dashboard (a staff session may still sign in again here)
   beforeLoad: async () => {
     const r = await fetch(apiUrl("/api/v1/me"), { credentials: "include", cache: "no-store" }).catch(() => null);
     const me = r?.ok ? ((await r.json().catch(() => null)) as Me | null) : null;
@@ -27,8 +29,9 @@ function LoginPage() {
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const cfg = useQuery({ queryKey: ["config"], queryFn: () => api<AppConfig>("/api/v1/config"), staleTime: 5 * 60_000 });
 
-  // halaman disimpan tersembunyi saat berpindah rute: kosongkan kata sandi & pesan saat ditinggalkan
+  // the page is kept hidden on route change: clear the password & message when leaving
   useEffect(
     () => () => {
       setPass("");
@@ -54,6 +57,20 @@ function LoginPage() {
       if (st === 401) setMsg("Email atau kata sandi salah");
       else if (st === 403 && err instanceof ApiError && err.message.includes("tidak aktif")) setMsg("Akun tidak aktif");
       else setMsg(err instanceof Error ? err.message : "Tidak bisa masuk");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function google(credential: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const u = await api<{ must_change_password?: boolean }>("/api/v1/auth/google-login", { body: { credential, remember } });
+      router.replace(u.must_change_password ? "/change-password" : "/dashboard");
+      router.refresh();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Tidak bisa masuk dengan Google");
     } finally {
       setBusy(false);
     }
@@ -105,6 +122,7 @@ function LoginPage() {
         </Link>
       </div>
       <AuthButton busy={busy}>Masuk</AuthButton>
+      <GoogleSignIn clientId={cfg.data?.google_client_id} onCredential={google} disabled={busy} />
     </AuthShell>
   );
 }

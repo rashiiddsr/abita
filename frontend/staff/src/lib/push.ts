@@ -1,7 +1,7 @@
 /**
- * Notifikasi push (Web Push) aplikasi karyawan: izin browser -> PushManager.subscribe (kunci VAPID dari API) -> simpan
- * langganan di server. Pesan ditampilkan service worker (public/push-sw.js). Hanya aktif di versi build / hosting
- * (service worker tidak dipasang saat `npm run dev`).
+ * Staff app push notifications (Web Push): browser permission -> PushManager.subscribe (VAPID key from the API) -> store
+ * the subscription on the server. Messages are shown by the service worker (public/push-sw.js). Only active in the built / hosted
+ * version (the service worker isn't installed during `npm run dev`).
  */
 import { api } from "./api";
 import type { PushConfig } from "./types";
@@ -22,14 +22,14 @@ async function registration(timeoutMs = 8000): Promise<ServiceWorkerRegistration
   return reg;
 }
 
-/** Langganan perangkat ini (null bila belum / tidak didukung). */
+/** This device's subscription (null if none yet / unsupported). */
 export async function currentSubscription(): Promise<PushSubscription | null> {
   if (!pushSupported()) return null;
   const reg = await navigator.serviceWorker.getRegistration();
   return reg ? reg.pushManager.getSubscription() : null;
 }
 
-/** Minta izin, berlangganan, dan daftarkan perangkat ini ke akun yang sedang masuk. */
+/** Request permission, subscribe, and register this device to the signed-in account. */
 export async function enablePush(): Promise<void> {
   if (!pushSupported()) throw new Error("Browser ini tidak mendukung notifikasi push.");
   const perm = await Notification.requestPermission();
@@ -37,7 +37,7 @@ export async function enablePush(): Promise<void> {
   const reg = await registration();
   const { public_key } = await api<PushConfig>("/me/push");
   let sub = await reg.pushManager.getSubscription();
-  // kunci server berganti: langganan lama tidak bisa dipakai lagi
+  // the server key changed: the old subscription can no longer be used
   const key = sub?.options.applicationServerKey;
   if (sub && key && btoa(String.fromCharCode(...new Uint8Array(key))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") !== public_key) {
     await sub.unsubscribe();
@@ -47,7 +47,7 @@ export async function enablePush(): Promise<void> {
   await api("/me/push", { body: sub.toJSON() });
 }
 
-/** Berhenti menerima push di perangkat ini. */
+/** Stop receiving push on this device. */
 export async function disablePush(): Promise<void> {
   const sub = await currentSubscription();
   if (!sub) return;
@@ -55,7 +55,7 @@ export async function disablePush(): Promise<void> {
   await sub.unsubscribe();
 }
 
-/** Saat aplikasi dibuka: langganan yang sudah ada dikaitkan lagi ke akun yang sedang masuk (ganti akun, data server direset). */
+/** On app open: re-link the existing subscription to the signed-in account (account switch, server data reset). */
 export async function syncPush(): Promise<void> {
   if (!pushSupported() || Notification.permission !== "granted") return;
   const sub = await currentSubscription();

@@ -1,4 +1,4 @@
-/** Kalender shift + riwayat: pilih tanggal untuk melihat jadwal dan jam masuk/pulang. */
+/** Shift calendar + history: pick a date to see the schedule and check-in/out times. */
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, ChartColumn, ChevronLeft, ChevronRight, Clock4, LogIn, LogOut, MapPin, Megaphone } from "lucide-react";
 import { RecapSheet } from "../components/recap";
@@ -40,7 +40,7 @@ export function ShiftPage() {
     return {};
   };
 
-  // grid Senin-awal
+  // Monday-first grid
   const first = monthStart(month);
   const gridStart = addDays(first, -((weekday(first) + 6) % 7));
   const last = monthEnd(month);
@@ -128,7 +128,7 @@ function DayDetail({ date, today, shift, inA, outA, leave, office }: { date: str
   const past = date < today;
   const isToday = date === today;
   const st = shift?.shift;
-  // selisih terhadap jadwal: warna jam masuk & pulang (lib/time-tone.ts)
+  // difference vs. the schedule: check-in & check-out time colors (lib/time-tone.ts)
   const late = st ? lateMinutes(inA?.checked_at, shiftStartIso(date, st.start_time)) : 0;
   const inDiff = st ? diffFromShift(inA?.checked_at, date, st.start_time, st.end_time, "start") : null;
   const outDiff = st ? diffFromShift(outA?.checked_at, date, st.start_time, st.end_time, "end") : null;

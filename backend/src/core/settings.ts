@@ -1,10 +1,10 @@
-/** Pengaturan yang diubah dari dasbor (tabel app_settings), di-cache singkat per proses. */
+/** Settings changed from the dashboard (app_settings table), briefly cached per process. */
 import { eq } from "drizzle-orm";
 import { settings as env } from "./config";
 import { db, schema, type DB } from "../db";
 
 export const DEFAULTS = {
-  // jendela absen terhadap jadwal shift (menit)
+  // attendance windows relative to the shift schedule (minutes)
   checkin_open_before_min: 120 as number,
   checkin_close_after_min: 60 as number,
   checkout_open_before_min: 60 as number,

@@ -7,9 +7,9 @@ import { apiUrl, csp } from "../vite.shared";
 import { VitePWA } from "vite-plugin-pwa";
 
 /**
- * Aplikasi karyawan ABiTA di /staff (PWA, tampil seperti aplikasi HP, bisa dipasang ke layar utama).
- * Rute = file di src/routes (TanStack Router, file-based): src/routes/_auth/_tabs/dashboard.tsx -> /staff/dashboard.
- * Disajikan oleh ../server.mjs. URL backend dan CSP diatur di ../vite.shared.ts.
+ * ABiTA staff app at /staff (PWA, looks like a phone app, can be installed to the home screen).
+ * Routes = files in src/routes (TanStack Router, file-based): src/routes/_auth/_tabs/dashboard.tsx -> /staff/dashboard.
+ * Served by ../server.mjs. The backend URL and CSP are configured in ../vite.shared.ts.
  */
 const dir = import.meta.dirname;
 
@@ -37,16 +37,16 @@ export default defineConfig(({ mode }) => {
         registerType: "autoUpdate",
         injectRegister: "auto",
         includeAssets: ["favicon.ico", "abita-mark.svg", "icons/*.png", "manifest.webmanifest"],
-        // manifest statis di public/manifest.webmanifest (ditautkan di index.html) agar ikut tersaji saat dev;
-        // tanpa manifest, iPhone memasang ikon sebagai halaman Safari biasa (bar browser, mulai dari halaman saat dipasang)
+        // static manifest in public/manifest.webmanifest (linked in index.html) so it is also served in dev;
+        // without a manifest, iPhone installs the icon as a plain Safari page (browser bar, opens on the page it was added from)
         manifest: false,
         includeManifestIcons: false,
         workbox: {
-          // model wajah & wasm besar: di-cache saat pertama dipakai, bukan saat instalasi
+          // large face models & wasm: cached on first use, not at install time
           globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
-          globIgnores: ["mediapipe/**"], // model & wasm wajah besar: di-cache saat pertama dipakai (runtimeCaching), bukan saat instal
+          globIgnores: ["mediapipe/**"], // large face models & wasm: cached on first use (runtimeCaching), not at install time
           navigateFallback: "/staff/index.html",
-          // notifikasi push (public/push-sw.js)
+          // push notifications (public/push-sw.js)
           importScripts: ["push-sw.js"],
           navigateFallbackDenylist: [/^\/api\//, /^\/admin/],
           runtimeCaching: [{ urlPattern: /\/staff\/mediapipe\//, handler: "CacheFirst", options: { cacheName: "abita-mediapipe", expiration: { maxEntries: 20 } } }],

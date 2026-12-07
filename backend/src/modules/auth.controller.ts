@@ -3,9 +3,10 @@ import { ApiTags } from "@nestjs/swagger";
 import { and, eq, gt, or, sql } from "drizzle-orm";
 import type { Response } from "express";
 import { z } from "zod";
-import { AppConfig, ForgotIn, LoginIn, Me as MeSchema, Message, User as UserSchema } from "../shared";
-import { COOKIE_NAME, createToken, verifyPassword } from "../core/auth";
+import { AppConfig, ForgotIn, GoogleLoginIn, LoginIn, Me as MeSchema, Message, User as UserSchema } from "../shared";
+import { COOKIE_NAME, createToken, sessionVia, verifyPassword, type SessionVia } from "../core/auth";
 import { settings } from "../core/config";
+import { verifyGoogleCredential } from "../core/google";
 import { HttpError } from "../core/http";
 import { guard, limiter, WINDOW_S } from "../core/ratelimit";
 import { getSetting } from "../core/settings";
@@ -23,16 +24,16 @@ import { Returns } from "../common/swagger";
 const { users, offices, auditLogs } = schema;
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-// aplikasi karyawan & dasbor admin punya halaman masuk terpisah: akun peran lain tidak bisa masuk di sana
+// the staff app & admin dashboard have separate sign-in pages: accounts of other roles can't sign in there
 const STAFF = ["staff"] as const;
 const MANAGERS = ["admin", "unit_head"] as const;
 const ANY = ["staff", "admin", "unit_head"] as const;
 
-const LOGIN_FAILS_PER_ACCOUNT = 10; // dalam 15 menit
-const LOGIN_FAILS_PER_IP = 300; // satu IP bisa dipakai ratusan karyawan (Wi-Fi RS); per akun tetap 10
+const LOGIN_FAILS_PER_ACCOUNT = 10; // within 15 minutes
+const LOGIN_FAILS_PER_IP = 300; // one IP may be shared by hundreds of staff (hospital Wi-Fi); per account stays 10
 const RESET_REQUESTS_PER_IP = 60;
-const RESET_PER_DAY = 3; // per akun per 24 jam
-const RESET_GAP_MS = 120_000; // jeda antarpermintaan per akun (2 menit)
+const RESET_PER_DAY = 3; // per account per 24 hours
+const RESET_GAP_MS = 120_000; // gap between requests per account (2 minutes)
 
 const byEmail = (email: string) => sql`lower(${users.email}) = ${email.toLowerCase()}`;
 
@@ -50,15 +51,15 @@ function loginGuard(ip: string, ident: string): [string, string] {
 const loginFailed = (keys: string[]) => keys.forEach((k) => limiter.hit(k, WINDOW_S));
 
 /**
- * Cookie sesi httpOnly. Aplikasi karyawan + "Ingat saya": SESSION_REMEMBER_DAYS hari (tidak perlu masuk tiap shift);
- * selain itu JWT_TTL_HOURS (dasbor), tanpa "Ingat saya" = cookie sesi browser.
+ * httpOnly session cookie. Staff app + "Ingat saya" (remember me): SESSION_REMEMBER_DAYS days (no sign-in every shift);
+ * otherwise JWT_TTL_HOURS (dashboard), without "Ingat saya" = browser session cookie.
  */
-export function setSession(res: Response, user: User, remember: boolean, staffApp = false) {
+export function setSession(res: Response, user: User, remember: boolean, staffApp = false, via: SessionVia = "password") {
   const hours = staffApp && remember ? settings.SESSION_REMEMBER_DAYS * 24 : settings.JWT_TTL_HOURS;
-  res.cookie(COOKIE_NAME, createToken(user, hours), { ...sessionCookie(), maxAge: remember ? hours * 3600_000 : undefined });
+  res.cookie(COOKIE_NAME, createToken(user, hours, via), { ...sessionCookie(), maxAge: remember ? hours * 3600_000 : undefined });
 }
 
-/** Akun aktif dengan email ini untuk aplikasi tertentu (karyawan hanya staff, dasbor hanya Admin SDM / Kepala Unit). */
+/** Active account with this email for a given app (staff app only staff, dashboard only HR Admin / Unit Head). */
 async function activeByEmail(identifier: string, roles: readonly string[]): Promise<User | null> {
   const email = identifier.trim().toLowerCase();
   if (!EMAIL_RE.test(email)) throw new HttpError(422, "Masukkan email yang valid.");
@@ -66,7 +67,7 @@ async function activeByEmail(identifier: string, roles: readonly string[]): Prom
   return u && u.isActive !== false && u.email && roles.includes(u.role) ? u : null;
 }
 
-/** Batas per akun agar Lupa kata sandi tidak dipakai untuk spam email: jeda 2 menit, maks. 3 permintaan per 24 jam. */
+/** Per-account limit so forgot password can't be used for email spam: 2-minute gap, max 3 requests per 24 hours. */
 async function requestLimit(user: User, now: Date): Promise<string | null> {
   const rows = await db()
     .select({ at: auditLogs.createdAt })
@@ -80,7 +81,7 @@ async function requestLimit(user: User, now: Date): Promise<string | null> {
 @ApiTags("Auth")
 @Controller()
 export class AuthController {
-  /** Info publik untuk layar masuk (nama organisasi, kontak bantuan dari Pengaturan Admin SDM). */
+  /** Public info for the sign-in screen (organization name, help contacts from HR Admin settings). */
   @Public()
   @Get("config")
   @Returns(AppConfig)
@@ -90,10 +91,11 @@ export class AuthController {
       helpdesk_whatsapp: (await getSetting("helpdesk_whatsapp")) || settings.HELPDESK_WHATSAPP,
       helpdesk_email: (await getSetting("helpdesk_email")) || "",
       max_attachment_mb: settings.MAX_ATTACHMENT_MB,
+      google_client_id: settings.GOOGLE_CLIENT_ID,
     };
   }
 
-  /** Aplikasi karyawan web (/staff): email atau NIK, sesi di cookie httpOnly. */
+  /** Staff web app (/staff): email or NIK, session in an httpOnly cookie. */
   @Public()
   @Post("auth/app-login")
   @Returns(UserSchema)
@@ -104,7 +106,7 @@ export class AuthController {
     return userOut(user);
   }
 
-  /** Dasbor admin (/admin): email, sesi di cookie httpOnly (tidak bisa dibaca JavaScript). */
+  /** Admin dashboard (/admin): email, session in an httpOnly cookie (not readable by JavaScript). */
   @Public()
   @Post("auth/web-login")
   @Returns(UserSchema)
@@ -117,9 +119,56 @@ export class AuthController {
     return userOut(user);
   }
 
+  /** Staff app: Sign in with Google (the Google account email must match the staff account email). */
+  @Public()
+  @Post("auth/app-google-login")
+  @Returns(UserSchema)
+  @HttpCode(200)
+  async appGoogleLogin(@Body({ schema: GoogleLoginIn }) body: z.output<typeof GoogleLoginIn>, @ClientIp() ip: string, @Res({ passthrough: true }) res: Response) {
+    const user = await this.checkGoogle(body.credential, ip, STAFF);
+    setSession(res, user, body.remember, true, "google");
+    return userOut(user);
+  }
+
+  /** Dashboard: Sign in with Google (the Google account email must match the HR Admin / Unit Head email). */
+  @Public()
+  @Post("auth/google-login")
+  @Returns(UserSchema)
+  @HttpCode(200)
+  async googleLogin(@Body({ schema: GoogleLoginIn }) body: z.output<typeof GoogleLoginIn>, @ClientIp() ip: string, @Res({ passthrough: true }) res: Response) {
+    const user = await this.checkGoogle(body.credential, ip, MANAGERS);
+    setSession(res, user, body.remember, false, "google");
+    return userOut(user);
+  }
+
   /**
-   * Email/NIK + kata sandi untuk aplikasi tertentu. Akun peran lain (mis. akun admin di aplikasi karyawan) diperlakukan
-   * sama persis dengan kata sandi salah: pesan sama, ikut dihitung percobaan gagal, tidak membocorkan akun mana yang ada.
+   * Google account -> ABiTA account with the same email, for one app. Google already proved the person owns the
+   * email, so naming an unregistered email does not leak anything. Failures count towards the same login limits.
+   */
+  private async checkGoogle(credential: string, ip: string, roles: readonly string[]): Promise<User> {
+    const ipKey = `login:ip:${ip}`;
+    guard([[ipKey, LOGIN_FAILS_PER_IP]], "percobaan masuk");
+    let identity;
+    try {
+      identity = await verifyGoogleCredential(credential);
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 401) limiter.hit(ipKey, WINDOW_S);
+      throw e;
+    }
+    const keys = loginGuard(ip, identity.email);
+    const [user] = await db().select().from(users).where(byEmail(identity.email));
+    if (!user || !roles.includes(user.role)) {
+      loginFailed(keys);
+      throw new HttpError(401, `Akun Google ${identity.email} tidak terdaftar ${roles.includes("staff") ? "sebagai karyawan" : "sebagai Admin SDM / Kepala Unit"} di ABiTA.`);
+    }
+    if (user.isActive === false) throw new HttpError(403, "Akun Anda tidak aktif. Hubungi admin.");
+    limiter.reset(keys[0]);
+    return user;
+  }
+
+  /**
+   * Email/NIK + password for a given app. Accounts of other roles (e.g. an admin account in the staff app) are treated
+   * exactly like a wrong password: same message, counted as a failed attempt, no leak of which accounts exist.
    */
   private async check(ident: string, password: string, ip: string, emailOnly: boolean, roles: readonly string[]): Promise<User> {
     const keys = loginGuard(ip, ident);
@@ -128,7 +177,7 @@ export class AuthController {
       .select()
       .from(users)
       .where(emailOnly ? byEmail(id) : or(eq(users.employeeCode, id), byEmail(id)));
-    // kata sandi akun, atau kata sandi sementara dari "Lupa kata sandi" (kata sandi lama tetap berlaku sampai itu dipakai)
+    // account password, or the temporary password from "Lupa kata sandi" (forgot password) (the old password stays valid until it is used)
     const ok = !!user && ((await verifyPassword(password, user.passwordHash)) || (roles.includes(user.role) && (await useTemporaryPassword(user, password))));
     if (!user || !ok || !roles.includes(user.role)) {
       loginFailed(keys);
@@ -136,7 +185,7 @@ export class AuthController {
     }
     limiter.reset(keys[0]);
     if (user.isActive === false) throw new HttpError(403, "Akun Anda tidak aktif. Hubungi admin.");
-    // kata sandi sementara baru saja dipakai: muat ulang (hash, must_change_password, session_version)
+    // temporary password was just used: reload (hash, must_change_password, session_version)
     const [fresh] = await db().select().from(users).where(eq(users.id, user.id));
     return fresh ?? user;
   }
@@ -151,8 +200,8 @@ export class AuthController {
   @Get("me")
   @Returns(MeSchema)
   async me(@Me() user: User) {
-    if (user.role === "admin" || user.role === "unit_head") await scheduleReminder(user); // maks. sekali sehari
-    // bagian-bagian ini saling lepas: dijalankan bersamaan (dibuka tiap kali aplikasi dibuka, puncaknya saat jam masuk)
+    if (user.role === "admin" || user.role === "unit_head") await scheduleReminder(user); // at most once a day
+    // these parts are independent: run concurrently (hit every time the app opens, peaking at check-in time)
     const [offs, today, unread, pending] = await Promise.all([
       user.officeId ? db().select().from(offices).where(eq(offices.id, user.officeId)) : Promise.resolve([]),
       todayStatus(user),
@@ -166,10 +215,11 @@ export class AuthController {
       office: offs[0] ? officeOut(offs[0]) : null,
       unread_notifications: unread,
       pending_requests: pending,
+      signed_in_with: sessionVia(user),
     };
   }
 
-  /** Lupa kata sandi di dasbor (Admin SDM / Kepala Unit): kata sandi baru dikirim ke email. */
+  /** Forgot password on the dashboard (HR Admin / Unit Head): a new password is emailed. */
   @Public()
   @Post("auth/forgot")
   @Returns(Message)
@@ -178,7 +228,7 @@ export class AuthController {
     return this.requestNewPassword(body.identifier, MANAGERS, ip);
   }
 
-  /** Lupa kata sandi di aplikasi karyawan: kata sandi baru dikirim ke email. */
+  /** Forgot password in the staff app: a new password is emailed. */
   @Public()
   @Post("auth/app-forgot")
   @Returns(Message)
@@ -188,9 +238,9 @@ export class AuthController {
   }
 
   /**
-   * Email tak terdaftar ditolak (404) agar tidak ada email terkirim sia-sia. Permintaan masuk antrean; email dikirim
-   * langsung di latar belakang, dan cron mengulang yang gagal tiap menit (modules/password-reset.job.ts).
-   * Permintaan ulang dalam 24 jam mengirim kata sandi yang sama.
+   * Unregistered emails are rejected (404) so no email is sent in vain. The request is queued; the email is sent
+   * right away in the background, and cron retries failures every minute (modules/password-reset.job.ts).
+   * Repeat requests within 24 hours send the same password.
    */
   private async requestNewPassword(identifier: string, roles: readonly string[], ip: string) {
     const key = `forgot:ip:${ip}`;

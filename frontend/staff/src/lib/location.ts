@@ -1,4 +1,4 @@
-/** Lokasi perangkat (Geolocation API) + jarak ke titik absensi. Server tetap memeriksa ulang. */
+/** Device location (Geolocation API) + distance to the attendance point. The server still re-checks. */
 import { useCallback, useEffect, useState } from "react";
 import type { Office } from "./types";
 
@@ -7,7 +7,7 @@ export type Fix = { lat: number; lng: number; accuracy: number; at: number };
 export type LocResult = { state: LocState; fix: Fix | null; distance: number | null; message?: string };
 
 const WEAK_ACCURACY_M = 80;
-const ALLOWANCE_MAX_M = 100; // sama dengan GPS_ACCURACY_ALLOWANCE_MAX_M di server
+const ALLOWANCE_MAX_M = 100; // same as GPS_ACCURACY_ALLOWANCE_MAX_M on the server
 
 export function haversine(lat1: number, lng1: number, lat2: number, lng2: number) {
   const R = 6_371_000;
@@ -34,7 +34,7 @@ function getFix(): Promise<Fix> {
   });
 }
 
-// hasil terakhir dibagi antar-halaman (Beranda & alur presensi)
+// last result is shared across pages (Home & the attendance flow)
 let shared: LocResult = { state: "checking", fix: null, distance: null };
 const listeners = new Set<(r: LocResult) => void>();
 const publish = (r: LocResult) => {

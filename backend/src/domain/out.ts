@@ -1,6 +1,6 @@
 /**
- * Bentuk JSON respons (snake_case, sama dengan API lama agar dasbor & aplikasi tidak berubah).
- * Tipe hasil = kontrak di src/shared (Wire<...>): field hilang/salah nama/berlebih gagal saat compile.
+ * Response JSON shapes (snake_case, same as the old API so the dashboard & app don't change).
+ * Result types = the contract in src/shared (Wire<...>): missing/misnamed/extra fields fail at compile time.
  */
 import type * as Json from "../shared";
 import type { Wire } from "../shared";
@@ -33,7 +33,7 @@ export const userOut = (u: User): Wire<Json.User> => ({
   last_seen_at: u.lastSeenAt,
   has_avatar: !!u.avatarPath,
   must_change_password: !!u.mustChangePassword,
-  // unit yang dipimpin: lengkap bila dimuat lewat withLedUnits()/autentikasi, selain itu unit utama
+  // units led: complete when loaded via withLedUnits()/authentication, otherwise the primary unit
   head_units: u.role === "unit_head" ? (scopeUnits(u) ?? []) : [],
 });
 
@@ -57,7 +57,7 @@ export const attendanceOut = (a: Attendance): Wire<Json.AttendanceOut> => ({
 
 export const notificationOut = (n: typeof schema.notifications.$inferSelect): Wire<Json.AppNotification> => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, link: n.link, read_at: n.readAt, created_at: n.createdAt });
 
-// ------------------------------------------------------------------ pemuat (hindari N+1)
+// ------------------------------------------------------------------ loaders (avoid N+1)
 
 export async function usersById(ids: (number | null | undefined)[], q: DB = db()): Promise<Map<number, User>> {
   const uniq = [...new Set(ids.filter((x): x is number => typeof x === "number"))];
@@ -71,7 +71,7 @@ export async function shiftTypesById(q: DB = db()): Promise<Map<number, ShiftTyp
   return new Map(rows.map((t) => [t.id, t]));
 }
 
-// ------------------------------------------------------------------ pengajuan izin/sakit
+// ------------------------------------------------------------------ leave/sick leave requests
 
 export type LeaveOut = Wire<Json.LeaveOut> & Record<string, unknown>;
 
@@ -115,7 +115,7 @@ export async function leavesOut(rows: LeaveRequest[], withUser: boolean, q: DB =
   return Promise.all(rows.map((r) => leaveOut(r, users)));
 }
 
-// ------------------------------------------------------------------ tukar shift
+// ------------------------------------------------------------------ shift swaps
 
 export type SwapCtx = { users: Map<number, User>; types: Map<number, ShiftType> };
 

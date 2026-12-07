@@ -1,4 +1,4 @@
-/** Pengaturan akun: data diri, kata sandi, data wajah presensi. */
+/** Account settings: personal details, password, attendance face data. */
 import { useQueryClient } from "@tanstack/react-query";
 import { Building2, ChevronRight, IdCard, KeyRound, Mail, ScanFace, Smartphone, User } from "lucide-react";
 import { useState } from "react";
@@ -9,7 +9,7 @@ import { api, errMsg } from "../lib/api";
 import { fmtDateMed, phoneDisplay } from "../lib/format";
 import { useMe } from "../lib/session";
 
-// nama karyawan hanya diubah Admin SDM / Kepala Unit; email & nomor HP bisa diubah sendiri
+// staff name is changed only by HR Admin / Unit Head; email & phone number are self-editable
 type FieldKey = "email" | "phone";
 
 export function AccountPage() {
@@ -20,7 +20,7 @@ export function AccountPage() {
   if (!me.data) return null;
   const u = me.data.user;
   const val = (v: string | null) => <span className="max-w-[55%] truncate text-[14px] font-semibold text-muted">{v || "-"}</span>;
-  // baris yang bisa diubah: nilai + tanda ›
+  // editable row: value + › chevron
   const editable = (v: string | null) => (
     <span className="flex max-w-[60%] items-center gap-1">
       <span className="truncate text-[14px] font-semibold text-muted">{v || "-"}</span>

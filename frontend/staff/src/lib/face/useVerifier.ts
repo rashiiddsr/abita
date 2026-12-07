@@ -1,4 +1,4 @@
-/** Alur verifikasi wajah live: kamera → sesi server → gerakan acak → kirim frame → hasil (server yang memutuskan). */
+/** Live face verification flow: camera → server session → random moves → send frames → result (the server decides). */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import type { Challenge, FaceSession, SubmitResult } from "../types";
@@ -8,12 +8,12 @@ import { FaceEngine } from "./engine";
 export type Purpose = "enroll" | "reenroll" | "in" | "out";
 export type Stage = "starting" | "idle" | "preparing" | "running" | "submitting" | "success" | "failed";
 
-// alasan yang tidak bisa diulang dengan mencoba lagi
+// reasons that retrying won't fix
 const FINAL = new Set(["ALREADY_CHECKED_IN", "ALREADY_CHECKED_OUT", "ALREADY_ENROLLED", "NOT_CHECKED_IN", "NOT_ENROLLED", "ACCOUNT_INACTIVE"]);
 
 export function useVerifier(purpose: Purpose, meta: () => Record<string, unknown>) {
   const engine = useRef<FaceEngine | null>(null);
-  // kamera yang sedang dinyalakan (model belum siap); dibuang bila halaman ditutup lebih dulu
+  // camera being started (model not ready yet); discarded if the page closes first
   const pending = useRef<{ e: FaceEngine; done: Promise<boolean> } | null>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [stage, setStage] = useState<Stage>("starting");
@@ -72,7 +72,7 @@ export function useVerifier(purpose: Purpose, meta: () => Record<string, unknown
       setFrame(info);
       if (u.kind === "timeout") return failWith("Waktu habis. Ikuti instruksi di layar lalu coba lagi.", "TIMEOUT");
       if (u.kind === "done" && u.capture) {
-        r.grabbed[r.idx] = engine.current!.grab(); // frame mentah yang sama dengan yang baru dianalisis
+        r.grabbed[r.idx] = engine.current!.grab(); // the same raw frame that was just analyzed
         r.at[r.idx] = new Date().toISOString();
       }
       if (u.kind === "done") {
@@ -105,7 +105,7 @@ export function useVerifier(purpose: Purpose, meta: () => Record<string, unknown
     const live = () => pending.current?.e === e;
     const done = (async () => {
       try {
-        // gambar kamera langsung tampil; tombol menunggu sampai pemindai wajah siap
+        // the camera image shows right away; the button waits until the face scanner is ready
         await e.start(() => live() && setVideo(e.video));
         if (!live()) return false;
         engine.current = e;
@@ -127,7 +127,7 @@ export function useVerifier(purpose: Purpose, meta: () => Record<string, unknown
     return done;
   }, [onFrame, failWith]);
 
-  /** Satu percobaan = satu sesi baru dari server (gerakan acak baru). */
+  /** One attempt = one new server session (new random moves). */
   const start = useCallback(async () => {
     if (!engine.current && !(await openCamera())) return;
     set("preparing");
@@ -150,7 +150,7 @@ export function useVerifier(purpose: Purpose, meta: () => Record<string, unknown
     }
   }, [openCamera, purpose, failWith]);
 
-  // hitung mundur langkah berjalan
+  // countdown for the current step
   useEffect(() => {
     if (stage !== "running") return;
     const t = window.setInterval(() => {

@@ -1,4 +1,4 @@
-/** Dasbor: ubah akun, reset kata sandi, jenis shift, grid jadwal, persetujuan izin/sakit & tukar shift. */
+/** Dashboard: edit accounts, password reset, shift types, schedule grid, leave/sick leave & shift swap approvals. */
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Res } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { and, asc, count, desc, eq, gte, lte, ne, or, sql, inArray } from "drizzle-orm";
@@ -69,7 +69,7 @@ async function uniqueShiftName(name: string, exclude: number | null = null) {
     throw new HttpError(409, "Nama shift sudah dipakai.");
 }
 
-/** can_review untuk penampil (tukar shift: rekan harus menerima lebih dulu). */
+/** can_review for the viewer (shift swap: the colleague must accept first). */
 async function leaveWithReview(me: User, lv: LeaveRequest, users: Map<number, User>) {
   const o = await leaveOut(lv, users);
   const owner = users.get(lv.userId);
@@ -89,11 +89,11 @@ async function swapWithReview(me: User, rows: SwapRequest[], q: DB = db()) {
   );
 }
 
-@ApiTags("Admin · Karyawan, shift & pengajuan")
+@ApiTags("Admin · Staff, shifts & requests")
 @Controller("admin")
 @Roles("manager")
 export class HrController {
-  // ============================================================ akun
+  // ============================================================ accounts
 
   @Put("users/:id")
   @Returns(UserSchema)
@@ -102,7 +102,7 @@ export class HrController {
     if (me.role === "unit_head" && ((data.unit != null && !inScope(me, data.unit)) || (data.role != null && data.role !== "staff") || data.head_units !== undefined))
       throw new HttpError(403, "Kepala Unit tidak bisa memindahkan karyawan ke unit lain atau mengubah perannya.");
     const { head_units: headUnits, ...fields } = data;
-    if (headUnits?.length) fields.unit = headUnits[0]; // unit utama Kepala Unit
+    if (headUnits?.length) fields.unit = headUnits[0]; // the Unit Head's primary unit
     if ("email" in data) {
       data.email = cleanEmail(data.email);
       if (await emailTaken(data.email, user.id)) throw new HttpError(409, "Email sudah dipakai akun lain.");
@@ -122,7 +122,7 @@ export class HrController {
     return userOut((await withLedUnits([(await getUser(user.id))!]))[0]);
   }
 
-  /** Kata sandi baru ke email pengguna (bila gagal, tampil sekali ke admin). */
+  /** New password to the user's email (if that fails, shown once to the admin). */
   @Post("users/:id/reset-password")
   @Returns(CredentialResult)
   @HttpCode(200)
@@ -138,7 +138,7 @@ export class HrController {
     await notify(user.id, "system", "Kata sandi direset admin", "Masuk dengan kata sandi baru dari admin, lalu buat kata sandi sendiri.");
     await audit(me, "password_reset", "user", user.id);
     const err = await trySend(user.email, ...tempPasswordEmail(user.name, user.email || user.employeeCode, password));
-    // reset satu akun: kata sandi selalu ditampilkan sekali ke admin (juga dikirim ke email)
+    // single account reset: the password is always shown once to the admin (and also emailed)
     return { email_sent: err === null, email_error: err, temp_password: password };
   }
 
@@ -151,7 +151,7 @@ export class HrController {
     return monthSummary(id, month ?? null);
   }
 
-  // ============================================================ jenis shift
+  // ============================================================ shift types
 
   @Get("shift-types")
   @Returns(ShiftType, { list: true })
@@ -185,7 +185,7 @@ export class HrController {
     return shiftTypeOut((await db().select().from(shiftTypes).where(eq(shiftTypes.id, id)))[0]);
   }
 
-  /** Hapus jenis shift hanya bila belum pernah dipakai (jadwal, presensi, atau tukar shift). */
+  /** Delete a shift type only if it was never used (schedule, attendance, or shift swap). */
   @Delete("shift-types/:id")
   @Roles("hr")
   @HttpCode(204)
@@ -214,14 +214,14 @@ export class HrController {
     await db().delete(shiftTypes).where(eq(shiftTypes.id, id));
   }
 
-  // ============================================================ jadwal
+  // ============================================================ schedule
 
   @Get("shifts")
   @Returns(ShiftDay, { list: true })
   @Roles("monitor")
   async shifts(@Query("from") start: string, @Query("to") end: string, @Query("unit") unitQ: string | undefined, @Me() me: User) {
     if (!zDay.safeParse(start).success || !zDay.safeParse(end).success || end < start || diffDays(end, start) > 62) throw new HttpError(422, "Rentang tanggal tidak valid (maks. 62 hari).");
-    const units = unitFilter(me, unitQ); // Kepala Unit tanpa pilihan: semua unitnya
+    const units = unitFilter(me, unitQ); // Unit Head without a selection: all their units
     const staff = await db()
       .select({ id: users.id })
       .from(users)
@@ -247,13 +247,13 @@ export class HrController {
     return rows.map(({ a, t }) => ({ date: a.date, user_id: a.userId, shift: shiftTypeOut(t), pending_swap: pending.has(`${a.userId}|${a.date}`) }));
   }
 
-  /** Set/hapus banyak sel jadwal sekaligus (grid jadwal). shift_type_id null = libur. Hanya Kepala Unit. */
+  /** Set/clear many schedule cells at once (schedule grid). shift_type_id null = day off. Unit Head only. */
   @Put("shifts")
   @Returns(BulkResult)
   @Roles("head")
   async setShifts(@Body({ schema: ShiftBulkIn }) body: z.output<typeof ShiftBulkIn>, @Me() me: User) {
     const types = new Map((await db().select().from(shiftTypes)).map((t) => [t.id, t]));
-    // karyawan di unit-unit yang dipimpin Kepala Unit ini
+    // staff in the units led by this Unit Head
     const unitOf = new Map((await db().select({ id: users.id, unit: users.unit }).from(users).where(scopeCond(me))).map((r) => [r.id, r.unit]));
     const unitUsers = new Set(unitOf.keys());
     const t = today();
@@ -269,7 +269,7 @@ export class HrController {
         if (it.date < t) throw new HttpError(422, "Jadwal tanggal yang sudah lewat tidak bisa diubah.");
         if (it.shift_type_id !== null && !types.has(it.shift_type_id)) throw new HttpError(422, `Jenis shift ${it.shift_type_id} tidak ditemukan.`);
         if (locked.has(`${it.user_id}|${it.date}`) || (await runningLock(it.user_id, it.date, it.shift_type_id, undefined, tx as unknown as DB))) {
-          skipped++; // sudah ada absensi / izin disetujui, atau shift hari ini yang sudah mulai
+          skipped++; // already has attendance / approved leave, or today's shift already started
           continue;
         }
         const [cur] = await tx
@@ -285,7 +285,7 @@ export class HrController {
         updated++;
         const m = `${unitOf.get(it.user_id)}|${monthKey(it.date)}`;
         if (!published.has(m)) published.set(m, (await periodStatus(unitOf.get(it.user_id) ?? null, monthKey(it.date), tx as unknown as DB)) === "published");
-        // draf bulan depan: karyawan diberi tahu saat jadwal diterbitkan
+        // next month's draft: staff are notified when the schedule is published
         if (published.get(m)) {
           const label = `${it.date.slice(8, 10)}/${it.date.slice(5, 7)} ` + (it.shift_type_id ? types.get(it.shift_type_id)!.name : "libur");
           changed.set(it.user_id, [...(changed.get(it.user_id) ?? []), label]);
@@ -296,7 +296,7 @@ export class HrController {
     return { updated, skipped };
   }
 
-  // ============================================================ persetujuan izin / sakit
+  // ============================================================ leave / sick leave approvals
 
   @Get("leaves")
   @Returns(LeaveOut, { list: true })
@@ -343,7 +343,7 @@ export class HrController {
     if (lv.status !== "pending") throw new HttpError(409, "Pengajuan ini sudah diproses.");
     if (!canReview(me, owner, lv.status)) throw new HttpError(403, "Pengajuan diputuskan oleh Kepala Unit dari unit karyawan.");
     if (body.approve) {
-      // karyawan sempat absen setelah mengajukan: hari itu sudah tercatat hadir
+      // the staff member checked in after requesting: that day is already recorded as present
       const attended = await attendedDays(lv.userId, lv.startDate, lv.endDate);
       if (attended.length) throw new HttpError(409, `${owner.name} sudah absen pada ${fmtD(attended[0])}. Tolak pengajuan ini; karyawan dapat mengajukan ulang tanpa tanggal tersebut.`);
     }
@@ -357,7 +357,7 @@ export class HrController {
     return leaveWithReview(me, after, await usersById([after.userId, after.reviewerId]));
   }
 
-  // ============================================================ tukar shift
+  // ============================================================ shift swaps
 
   @Get("swaps")
   @Returns(SwapOut, { list: true })
@@ -427,9 +427,9 @@ export class HrController {
     return (await swapWithReview(me, [after]))[0];
   }
 
-  // ============================================================ aksi massal
+  // ============================================================ bulk actions
 
-  /** Aktifkan / nonaktifkan banyak akun sekaligus (Kelola Admin). Akun sendiri tidak bisa dinonaktifkan. */
+  /** Activate / deactivate many accounts at once (Kelola Admin (Manage Admins)). Your own account can't be deactivated. */
   @Post("users/bulk-status")
   @Returns(BulkActionResult)
   @Roles("hr")
@@ -449,7 +449,7 @@ export class HrController {
     return { done, failed };
   }
 
-  /** Setujui / tolak banyak pengajuan (izin, sakit, tukar shift) sekaligus. Hanya Kepala Unit dari unit karyawan. */
+  /** Approve / reject many requests (leave, sick leave, shift swap) at once. Only the Unit Head of the staff member's unit. */
   @Post("requests/review")
   @Returns(BulkActionResult)
   @Roles("monitor")

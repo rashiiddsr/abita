@@ -1,4 +1,4 @@
-/** Cron (setiap 5 menit): pengingat check out dan pemberitahuan check out tidak tercatat. Lihat domain/checkout-reminders.ts. */
+/** Cron (every 5 minutes): check-out reminders and missing check-out notices. See domain/checkout-reminders.ts. */
 import { Injectable } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { log } from "../common/logger";

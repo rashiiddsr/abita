@@ -1,15 +1,16 @@
 import { CircleAlert, CircleCheck } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import { LogoMark, Rings, Wordmark } from "./brand";
+import { AppFooter } from "./footer";
 import { Spinner, cx } from "./ui";
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-/** Kerangka halaman masuk / lupa / atur ulang kata sandi: panel brand + kartu form (sama persis di semua halaman). */
+/** Layout of the sign-in / forgot / reset password pages: brand panel + form card (identical on every page). */
 export function AuthShell({ title, sub, onSubmit, children }: { title: string; sub?: string; onSubmit?: (e: FormEvent) => void; children: ReactNode }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
-      {/* HP: logo di tengah, lebar & jarak tepi (16px) sama dengan kartu form di bawahnya */}
+      {/* Mobile: centered logo, same width & edge spacing (16px) as the form card below */}
       <div className="bg-hero relative flex flex-col justify-between overflow-hidden px-4 pb-[104px] pt-12 text-white sm:pt-16 lg:px-14 lg:py-12">
         <Rings className="pointer-events-none absolute -right-[300px] -top-[140px] size-[760px]" />
         <div className="relative mx-auto flex w-full max-w-[420px] items-center justify-center gap-3 lg:mx-0 lg:max-w-none lg:justify-start">
@@ -19,10 +20,10 @@ export function AuthShell({ title, sub, onSubmit, children }: { title: string; s
             <span className="truncate text-[11.5px] font-medium tracking-[.08em] opacity-75">RS AWAL BROS BOTANIA</span>
           </div>
         </div>
-        <span className="relative hidden text-[12.5px] font-medium opacity-70 lg:block">© RS Awal Bros Botania</span>
+        <AppFooter onDark className="relative hidden text-[12.5px] lg:block" />
       </div>
 
-      <div className="-mt-[72px] flex items-start justify-center px-4 pb-8 lg:mt-0 lg:items-center lg:px-8 lg:py-12">
+      <div className="-mt-[72px] flex flex-col items-center px-4 pb-8 lg:mt-0 lg:justify-center lg:px-8 lg:py-12">
         <form onSubmit={onSubmit} noValidate className="relative flex w-full max-w-[420px] flex-col gap-4 rounded-xl border border-line bg-card p-5 shadow-card lg:p-7">
           <div className="flex flex-col gap-1.5">
             <span className="text-[22px] font-semibold lg:text-[26px]">{title}</span>
@@ -30,6 +31,7 @@ export function AuthShell({ title, sub, onSubmit, children }: { title: string; s
           </div>
           {children}
         </form>
+        <AppFooter className="mt-6 text-center lg:hidden" />
       </div>
     </div>
   );
@@ -38,7 +40,7 @@ export function AuthShell({ title, sub, onSubmit, children }: { title: string; s
 const inputCls =
   "h-12 w-full rounded-lg border border-line bg-field pl-11 text-[15px] text-ink outline-none transition-[border-color,box-shadow] focus:border-brand focus:ring-2 focus:ring-brand/15";
 
-/** Input dengan ikon di kiri (dan tombol opsional di kanan). */
+/** Input with an icon on the left (and an optional button on the right). */
 export function AuthField({
   label,
   icon,

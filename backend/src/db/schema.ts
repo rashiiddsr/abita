@@ -1,8 +1,8 @@
 /**
- * Skema MySQL (Drizzle).
- * - Tanggal (DATE) disimpan & dibaca sebagai string "YYYY-MM-DD" (tanpa zona waktu).
- * - Waktu (DATETIME) selalu UTC; koneksi memakai timezone "Z" (lihat db/index.ts).
- * - Jam shift (TIME) dibaca sebagai string "HH:MM:SS".
+ * MySQL schema (Drizzle).
+ * - Dates (DATE) are stored & read as "YYYY-MM-DD" strings (no time zone).
+ * - Times (DATETIME) are always UTC; the connection uses timezone "Z" (see db/index.ts).
+ * - Shift times (TIME) are read as "HH:MM:SS" strings.
  */
 import { boolean, customType, date, datetime, double, index, int, mysqlTable, text, time, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
 
@@ -10,7 +10,7 @@ const blob = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => "blob",
 });
 
-/** JSON: MariaDB mengembalikan kolom JSON sebagai teks, jadi diurai di sini (MySQL 8 sudah objek). */
+/** JSON: MariaDB returns JSON columns as text, so they are parsed here (MySQL 8 already returns objects). */
 function json<T>(name: string) {
   return customType<{ data: T; driverData: string }>({
     dataType: () => "json",
@@ -39,7 +39,7 @@ export const users = mysqlTable(
     employeeCode: varchar("employee_code", { length: 40 }).notNull(),
     name: varchar("name", { length: 120 }).notNull(),
     passwordHash: varchar("password_hash", { length: 100 }).notNull(),
-    role: varchar("role", { length: 20 }).notNull().default("staff"), // admin (Admin SDM) | unit_head (Kepala Unit) | staff
+    role: varchar("role", { length: 20 }).notNull().default("staff"), // admin (HR Admin) | unit_head (Unit Head) | staff
     officeId: int("office_id"),
     faceEmbedding: blob("face_embedding"),
     faceEnrolledAt: dt("face_enrolled_at"),
@@ -53,7 +53,7 @@ export const users = mysqlTable(
     isActive: boolean("is_active").default(true),
     avatarPath: varchar("avatar_path", { length: 255 }),
     mustChangePassword: boolean("must_change_password").default(false),
-    /** naik saat kata sandi diganti / direset: sesi lama (perangkat lain) tidak berlaku lagi */
+    /** bumped when the password is changed / reset: old sessions (other devices) stop working */
     sessionVersion: int("session_version").notNull().default(0),
     notifPrefs: json<Record<string, boolean> | null>("notif_prefs"),
     lastSeenAt: dt("last_seen_at"),
@@ -126,7 +126,7 @@ export const shiftTypes = mysqlTable("shift_types", {
   id: int("id").autoincrement().primaryKey(),
   name: varchar("name", { length: 40 }).notNull(),
   startTime: time("start_time").notNull(),
-  endTime: time("end_time").notNull(), // <= start_time berarti melewati tengah malam
+  endTime: time("end_time").notNull(), // <= start_time means it crosses midnight
   color: varchar("color", { length: 9 }),
   active: boolean("active").notNull().default(true),
 });
@@ -163,7 +163,7 @@ export const leaveRequests = mysqlTable(
   (t) => [index("ix_leave_status_created").on(t.status, t.createdAt), index("ix_leave_user_dates").on(t.userId, t.startDate, t.endDate)],
 );
 
-/** Tukar shift dengan rekan satu unit: rekan menerima (peer_status) -> Kepala Unit memutuskan (status). */
+/** Shift swap with a colleague in the same unit: colleague accepts (peer_status) -> Unit Head decides (status). */
 export const swapRequests = mysqlTable(
   "shift_swap_requests",
   {
@@ -195,7 +195,7 @@ export const notifications = mysqlTable(
     kind: varchar("kind", { length: 20 }).notNull(), // leave | swap | shift | schedule | attendance | system
     title: varchar("title", { length: 160 }).notNull(),
     body: text("body").notNull(),
-    link: varchar("link", { length: 200 }), // tujuan di dasbor admin, mis. /pengajuan/12
+    link: varchar("link", { length: 200 }), // target in the admin dashboard, e.g. /pengajuan/12
     readAt: dt("read_at"),
     createdAt: dt("created_at").notNull().$defaultFn(now),
   },
@@ -215,7 +215,7 @@ export const schedulePeriods = mysqlTable(
   (t) => [uniqueIndex("uq_schedule_unit_month").on(t.unit, t.month)],
 );
 
-/** Pola jadwal. unit null = pola global Admin SDM; unit terisi = pola khusus unit (Kepala Unit). sequence: id shift per hari, null = libur. */
+/** Schedule pattern. unit null = HR Admin's global pattern; unit set = unit-specific pattern (Unit Head). sequence: shift id per day, null = day off. */
 export const schedulePatterns = mysqlTable(
   "schedule_patterns",
   {
@@ -268,7 +268,7 @@ export const units = mysqlTable(
   (t) => [uniqueIndex("uq_unit_name").on(t.name)],
 );
 
-/** Kepala Unit per unit (banyak-ke-banyak): satu unit boleh punya beberapa Kepala Unit, satu Kepala Unit boleh memimpin beberapa unit. */
+/** Unit Heads per unit (many-to-many): a unit may have several Unit Heads, a Unit Head may lead several units. */
 export const unitHeads = mysqlTable(
   "unit_heads",
   {
@@ -280,7 +280,7 @@ export const unitHeads = mysqlTable(
   (t) => [uniqueIndex("uq_unit_head").on(t.unitId, t.userId), index("ix_unit_head_user").on(t.userId)],
 );
 
-/** Langganan Web Push aplikasi karyawan: satu browser/perangkat = satu endpoint (dari PushManager.subscribe). */
+/** Staff app Web Push subscriptions: one browser/device = one endpoint (from PushManager.subscribe). */
 export const pushSubscriptions = mysqlTable(
   "push_subscriptions",
   {
@@ -322,7 +322,7 @@ export const passwordResets = mysqlTable(
     id: int("id").autoincrement().primaryKey(),
     userId: int("user_id").notNull(),
     tokenHash: varchar("token_hash", { length: 64 }).notNull(),
-    kind: varchar("kind", { length: 8 }), // link (web) | code (aplikasi, 6 digit)
+    kind: varchar("kind", { length: 8 }), // link (web) | code (app, 6 digits)
     attempts: int("attempts"),
     expiresAt: dt("expires_at").notNull(),
     usedAt: dt("used_at"),
@@ -331,9 +331,9 @@ export const passwordResets = mysqlTable(
   (t) => [uniqueIndex("uq_reset_token").on(t.tokenHash), index("ix_reset_user").on(t.userId)],
 );
 
-// ------------------------------------------------------------------ dokumen
+// ------------------------------------------------------------------ documents
 
-/** Kategori file karyawan (Identitas, Kontrak, STR / SIP, …), dikelola Admin SDM. */
+/** Staff file categories (Identitas, Kontrak, STR / SIP, …), managed by the HR Admin. */
 export const fileCategories = mysqlTable(
   "file_categories",
   {
@@ -345,8 +345,8 @@ export const fileCategories = mysqlTable(
 );
 
 /**
- * Folder file perusahaan. Penerima: units/employment_types kosong = semua karyawan; available_from null = langsung tampil.
- * notify_pending: pemberitahuan file baru menunggu available_from. reminder_*: pengingat sekali pada tanggalnya.
+ * Company file folder. Recipients: empty units/employment_types = all staff; available_from null = visible immediately.
+ * notify_pending: new-file notice waiting for available_from. reminder_*: one-time reminder on its date.
  */
 export const fileFolders = mysqlTable("file_folders", {
   id: int("id").autoincrement().primaryKey(),
@@ -364,7 +364,7 @@ export const fileFolders = mysqlTable("file_folders", {
   updatedAt: dt("updated_at").notNull().$defaultFn(now),
 });
 
-/** File: folder_id = file perusahaan, owner_id = file karyawan (tepat salah satu terisi). */
+/** File: folder_id = company file, owner_id = staff file (exactly one is set). */
 export const files = mysqlTable(
   "files",
   {

@@ -2,7 +2,7 @@ import { AbitaMark } from "./brand";
 import { PrimaryButton } from "./ui";
 import { useNavigate } from "../lib/nav";
 
-/** Halaman 404 aplikasi karyawan: alamat di bawah /staff yang tidak punya rute. */
+/** Staff app 404 page: addresses under /staff that have no route. */
 export function NotFound() {
   const nav = useNavigate();
   return (

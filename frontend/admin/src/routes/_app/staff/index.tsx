@@ -20,7 +20,7 @@ import type { StaffRow, User } from "@/lib/types";
 export const Route = createFileRoute("/_app/staff/")({ component: KaryawanPage });
 
 const PER_PAGE = 20;
-// Admin SDM (semua unit) & Kepala Unit (unitnya): toggle status + menu ⋮; klik baris membuka detail
+// HR Admin (all units) & Unit Head (own unit): status toggle + ⋮ menu; clicking a row opens details
 const COLS_MANAGE = "grid-cols-[20px_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_96px_48px]";
 
 type Cred = { name: string; email: string; temp_password: string | null; error: string | null };
@@ -42,7 +42,7 @@ function KaryawanPage() {
   );
 }
 
-// Pencarian dari header (?q=) membuat ulang daftar dengan filter baru.
+// Searching from the header (?q=) rebuilds the list with the new filter.
 function KaryawanFromUrl() {
   const sp = useSearchParams();
   return <Karyawan key={sp.toString()} initQ={sp.get("q") ?? ""} />;
@@ -69,7 +69,7 @@ function Karyawan({ initQ }: { initQ: string }) {
   const toggle = useMutation({
     mutationFn: (u: User) => api<User>(`/api/v1/admin/users/${u.id}`, { method: "PUT", body: { is_active: u.is_active === false } }),
     onMutate: async (u) => {
-      // optimis: toggle langsung berubah
+      // optimistic: the toggle flips immediately
       qc.setQueryData<StaffRow[]>(["staff", unit], (rows) =>
         rows?.map((r) => (r.user.id === u.id ? { ...r, user: { ...r.user, is_active: u.is_active === false }, status: u.is_active === false ? "aktif" : "nonaktif" } : r)),
       );

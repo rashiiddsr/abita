@@ -149,7 +149,7 @@ function KaryawanDetail() {
           )}
         </div>
       )}
-      {/* riwayat kehadiran & pengajuan */}
+      {/* attendance & request history */}
       {s.can.monitor && (
         <div className="flex gap-6 border-b border-line">
           {(
@@ -339,7 +339,7 @@ function MonthCalendar({ ym, days, today }: { ym: string; days: StaffDetail["day
   const [y, m] = ym.split("-").map(Number);
   const first = parseDate(`${ym}-01`);
   const nDays = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const lead = (first.getUTCDay() + 6) % 7; // Senin = kolom pertama
+  const lead = (first.getUTCDay() + 6) % 7; // Monday = first column
   const by = new Map(days.map((d) => [d.date, d]));
   const color: Record<string, [string, string]> = {
     hadir: ["#E3F5EA", "#14995A"],

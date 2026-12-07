@@ -1,4 +1,4 @@
-/** Hubungi bantuan: kontak diatur Admin SDM (Pengaturan › Kontak bantuan). Email dan WhatsApp -> pilih dulu. */
+/** Contact support: contacts are set by HR Admin (Pengaturan › Kontak bantuan). Both email and WhatsApp -> pick one first. */
 import { Mail, MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { useConfig } from "../lib/session";
@@ -19,7 +19,7 @@ export function useHelpdesk(text = "Halo Admin SDM, saya butuh bantuan aplikasi 
     window.open(url, kind === "wa" ? "_blank" : "_self");
   };
   const openHelp = async () => {
-    const fresh = (await cfg.refetch()).data ?? cfg.data; // ambil kontak terbaru
+    const fresh = (await cfg.refetch()).data ?? cfg.data; // fetch the latest contacts
     const w = (fresh?.helpdesk_whatsapp ?? "").replace(/\D/g, "");
     const e = (fresh?.helpdesk_email ?? "").trim();
     if (!w && !e) return toast("Kontak bantuan belum diatur. Hubungi Admin SDM secara langsung.", "bad");

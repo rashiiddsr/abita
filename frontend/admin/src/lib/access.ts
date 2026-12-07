@@ -1,39 +1,39 @@
 import type { Role } from "./types";
 
 /**
- * Matriks akses dasbor web (cermin aturan backend: @Roles dan jangkauan unit di core/auth.ts).
+ * Web dashboard access matrix (mirrors backend rules: @Roles and unit scope in core/auth.ts).
  *
- * | Menu               | Admin SDM                                   | Kepala Unit                          |
+ * | Menu               | HR Admin                                    | Unit Head                            |
  * |--------------------|---------------------------------------------|--------------------------------------|
- * | Filter unit        | global (bisa dipilih)                       | — (terkunci ke unitnya, tidak tampil) |
- * | Dashboard          | baca                                        | baca (unitnya)                       |
- * | Absensi            | baca                                        | baca (unitnya)                       |
- * | Pengajuan          | baca (baris → detail)                       | setujui / tolak (unitnya)            |
- * | Karyawan           | tambah / ubah / nonaktifkan (semua unit)    | tambah / ubah / nonaktifkan (unitnya) |
- * | Jadwal / Shift     | baca                                        | ubah (unitnya)                       |
- * | Laporan            | baca + ekspor                               | baca + ekspor (unitnya)              |
- * | Dokumen            | penuh (file perusahaan, kategori, file karyawan) | baca (file karyawan: unitnya)   |
- * | Kelola Unit/Admin  | penuh                                       | —                                    |
- * | Pengaturan         | Lokasi, Jam shift, Pola, Hari libur, Aturan, SMTP | Notifikasi                     |
+ * | Unit filter        | global (selectable)                         | — (locked to own unit, hidden)       |
+ * | Dashboard          | read                                        | read (own unit)                      |
+ * | Attendance         | read                                        | read (own unit)                      |
+ * | Requests           | read (row → detail)                         | approve / reject (own unit)          |
+ * | Staff              | add / edit / deactivate (all units)         | add / edit / deactivate (own unit)   |
+ * | Schedule / Shift   | read                                        | edit (own unit)                      |
+ * | Reports            | read + export                               | read + export (own unit)             |
+ * | Documents          | full (company files, categories, staff files) | read (staff files: own unit)       |
+ * | Manage Unit/Admin  | full                                        | —                                    |
+ * | Settings           | Location, Shift hours, Patterns, Holidays, Rules, SMTP | Notifications             |
  */
 export type MenuKey = "dashboard" | "absensi" | "pengajuan" | "karyawan" | "jadwal" | "laporan" | "dokumen" | "kelolaUnit" | "kelolaAdmin" | "pengaturan" | "profil";
 export type SettingsSection = "lokasi" | "shift" | "pola" | "libur" | "bantuan" | "smtp" | "notif";
 
 export interface Access {
   menus: ReadonlySet<MenuKey>;
-  /** Filter unit di sidebar (Admin SDM). Kepala Unit selalu terkunci ke unitnya, tanpa filter. */
+  /** Sidebar unit filter (HR Admin). Unit Heads are always locked to their unit, no filter. */
   unitFilter: boolean;
-  /** Kelola akun admin & unit (Admin SDM). */
+  /** Manage admin accounts & units (HR Admin). */
   manage: boolean;
-  /** Tambah/ubah/nonaktifkan karyawan: Admin SDM semua unit, Kepala Unit hanya unitnya. */
+  /** Add/edit/deactivate staff: HR Admin in all units, Unit Head only in their unit. */
   manageStaff: boolean;
-  /** Mengubah jadwal unit sendiri (Kepala Unit; bisa dinonaktifkan Admin SDM di Aturan persetujuan). */
+  /** Edit own unit's schedule (Unit Head; HR Admin can turn this off in Aturan persetujuan / approval rules). */
   editSchedule: boolean;
-  /** Memutuskan pengajuan unit sendiri (Kepala Unit). Tombol tetap mengikuti flag can_review dari server. */
+  /** Decide own unit's requests (Unit Head). Buttons still follow the server's can_review flag. */
   review: boolean;
-  /** Unggah, ubah, hapus dokumen dan kelola kategori file (Admin SDM). */
+  /** Upload, edit, delete documents and manage file categories (HR Admin). */
   manageFiles: boolean;
-  /** Melihat riwayat absensi & pengajuan karyawan di halaman detail. */
+  /** View staff attendance & request history on the detail page. */
   monitor: boolean;
   settings: readonly SettingsSection[];
 }
@@ -69,7 +69,7 @@ export function accessFor(role: Role): Access {
   return role === "staff" ? NONE : ACCESS[role];
 }
 
-/** Menu pemilik sebuah path (untuk penjaga rute). */
+/** The menu that owns a path (for route guards). */
 export const ROUTES: [prefix: string, menu: MenuKey][] = [
   ["/attendance", "absensi"],
   ["/requests", "pengajuan"],

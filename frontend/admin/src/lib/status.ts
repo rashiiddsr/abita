@@ -1,9 +1,9 @@
 import type { CSSProperties } from "react";
 import type { DayStatus, EmploymentType, ReqStatus } from "./types";
 
-/** Gaya badge berwarna lewat variabel CSS (tema gelap menyesuaikan otomatis di globals.css). */
+/** Colored badge style via CSS variables (the dark theme adapts automatically in globals.css). */
 export function toneStyle(bg: string, fg: string): CSSProperties {
-  // Warna teks yang sangat gelap (netral/tinta) tidak bisa "dicerahkan" di tema gelap → pakai abu terang.
+  // Very dark text colors (neutral/ink) can't be "lightened" in the dark theme → use light grey.
   return { "--tone-bg": bg, "--tone-fg": fg, "--tone-dk": luminance(fg) < 0.06 ? "#b7c0cb" : fg } as CSSProperties;
 }
 
@@ -19,7 +19,7 @@ function luminance(hex: string) {
 
 export type Tone = { label: string; bg: string; fg: string };
 
-// [label, latar, teks] persis seperti desain
+// [label, background, text] exactly as designed
 export const DAY: Record<DayStatus, Tone> = {
   hadir: { label: "Hadir", bg: "#E3F5EA", fg: "#14995A" },
   telat: { label: "Terlambat", bg: "#FFF3D9", fg: "#8A5600" },
@@ -57,7 +57,7 @@ export const KIND: Record<string, Tone> = {
   sakit: { label: "Sakit", bg: "#FDECEC", fg: "#C82829" },
 };
 
-/** Warna shift dari warna jenis shift (bebas tambah/ubah); tanpa warna -> netral. */
+/** Shift color from the shift type's color (freely added/edited); no color -> neutral. */
 export function shiftTone(name: string | undefined | null, color?: string | null): Tone & { code: string } {
   const label = name ?? "";
   const code = label.trim()[0]?.toUpperCase() ?? "?";
@@ -74,7 +74,7 @@ export const ROLE_TONE: Record<string, Tone> = {
   unit_head: { label: "Kepala Unit", bg: "#E5F3F4", fg: "#005A64" },
 };
 
-/** Status tukar shift dengan tahap: menunggu rekan / menunggu Kepala Unit. */
+/** Shift swap status with stage: awaiting colleague / awaiting Unit Head. */
 export function swapTone(w: { status: ReqStatus; stage: "peer" | "review" | "done" }): Tone {
   if (w.stage === "peer") return { label: "Menunggu rekan", bg: "#F4F6F8", fg: "#5B6678" };
   return REQ[w.status];

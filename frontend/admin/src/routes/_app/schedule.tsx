@@ -37,7 +37,7 @@ const monday = (iso: string) => addDays(iso, -((parseDate(iso).getUTCDay() + 6) 
 
 type Item = { user_id: number; date: string; shift_type_id: number | null };
 
-/** Aturan sederhana penyusunan jadwal: istirahat antar-shift, hari kerja berturut-turut, karyawan tanpa shift. */
+/** Simple scheduling rules: rest between shifts, consecutive work days, staff without shifts. */
 function warningsFor(days: string[], at: (d: string) => ShiftType | null): string[] {
   const out: string[] = [];
   let run = 0;
@@ -154,7 +154,7 @@ function Planner({ today, initMonth }: { today: string; initMonth: string }) {
     onError: (e) => toast(errMsg(e)),
   });
 
-  /** Simpan perubahan untuk sel yang bisa diubah dan nilainya berbeda. */
+  /** Save changes for editable cells whose value differs. */
   function apply(values: Map<string, number | null>) {
     const items: Item[] = [];
     for (const [k, v] of values) {
@@ -171,7 +171,7 @@ function Planner({ today, initMonth }: { today: string; initMonth: string }) {
     setSel(new Set());
   };
 
-  // ---------------------------------------------------------- pemilihan sel
+  // ---------------------------------------------------------- cell selection
   const rect = (a: { r: number; c: number }, b: { r: number; c: number }) => {
     const out = new Set<string>();
     for (let r = Math.min(a.r, b.r); r <= Math.max(a.r, b.r); r++)
@@ -204,7 +204,7 @@ function Planner({ today, initMonth }: { today: string; initMonth: string }) {
     window.addEventListener("mouseup", up);
     return () => window.removeEventListener("mouseup", up);
   }, []);
-  // pintasan: huruf kode shift (P, S, M, …), L / Delete = libur, Esc = batal pilih
+  // shortcuts: shift code letter (P, S, M, …), L / Delete = day off, Esc = clear selection
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     const el = e.target instanceof HTMLElement ? e.target : null;
     if (!sel.size || modal || e.ctrlKey || e.metaKey || el?.closest("input,textarea,select")) return;
@@ -219,7 +219,7 @@ function Planner({ today, initMonth }: { today: string; initMonth: string }) {
   }, []);
 
   const selectedPeople = people.filter((p) => days.some((d) => sel.has(key(p.id, d))));
-  // tanggal sel terpilih (mulai hari ini) -> rentang awal di Atur jadwal (mis. mengisi satu hari yang terlewat)
+  // selected cell dates (from today) -> initial range in Atur jadwal (e.g. filling a single missed day)
   const selDays = [...sel].map((k) => k.split("|")[1]).filter((d) => !!today && d >= today).sort();
   const selRange = selDays.length ? { from: selDays[0], to: selDays[selDays.length - 1] } : null;
   const targetPeople = selectedPeople.length ? selectedPeople : people;
@@ -227,7 +227,7 @@ function Planner({ today, initMonth }: { today: string; initMonth: string }) {
   async function importRoster(file: File) {
     const fd = new FormData();
     fd.append("file", file);
-    if (unit) fd.append("unit", unit); // Kepala Unit beberapa unit: unit yang sedang dipilih
+    if (unit) fd.append("unit", unit); // multi-unit Unit Head: the currently selected unit
     const r = await api<ImportResult>("/api/v1/admin/schedule/import", { body: fd });
     qc.invalidateQueries({ queryKey: ["shifts"] });
     qc.invalidateQueries({ queryKey: ["schedule"] });
@@ -609,7 +609,7 @@ function Planner({ today, initMonth }: { today: string; initMonth: string }) {
   );
 }
 
-/** Salin jadwal 4 minggu sebelumnya (hari yang sama dalam minggu) ke hari-hari yang bisa diubah. */
+/** Copy the schedule from 4 weeks earlier (same weekday) onto editable days. */
 function CopyModal({
   month,
   unit,
@@ -643,7 +643,7 @@ function CopyModal({
     for (const p of people)
       for (const d of days) {
         const v = src.get(key(p.id, addDays(d, -28))) ?? null;
-        src.set(key(p.id, d), v); // hari ke-29 dst. mengikuti hasil salinan
+        src.set(key(p.id, d), v); // day 29 onward follows the copied result
         out.set(key(p.id, d), v);
       }
     onApply(out);

@@ -1,54 +1,54 @@
 # ABiTA — frontend
 
-Dua aplikasi Vite + React + TanStack Router, disajikan satu server (`server.mjs`) di **http://localhost:3000**.
-Browser memanggil backend langsung di `API_URL` (`.env`), tanpa proxy, jadi frontend dan backend bisa di subdomain atau server berbeda.
+Two Vite + React + TanStack Router apps, served by one server (`server.mjs`) at **http://localhost:3000**.
+The browser calls the backend directly at `API_URL` (`.env`), without a proxy, so the frontend and backend can be on different subdomains or servers.
 
-| Alamat | Aplikasi | Folder |
+| Path | App | Folder |
 |---|---|---|
-| `/staff` | Aplikasi karyawan (PWA: bisa dipasang ke layar utama, notifikasi push) | `staff/` |
-| `/admin` | Dasbor Admin SDM & Kepala Unit (diketik manual) | `admin/` |
+| `/staff` | Staff app (PWA: installable to the home screen, push notifications) | `staff/` |
+| `/admin` | Dashboard for HR Admins & Unit Heads (typed in manually) | `admin/` |
 
-Berdiri sendiri: konfigurasi, `.env`, dependensi ada di folder ini.
+Self-contained: configuration, `.env`, and dependencies live in this folder.
 
-## Menjalankan (pengembangan)
+## Running (development)
 
-Jalankan backend dulu (`npm run dev` di folder `backend`), lalu di folder ini:
+Start the backend first (`npm run dev` in the `backend` folder), then in this folder:
 
 ```bash
-npm install   # sekali
+npm install   # once
 npm run dev
 ```
 
-(Windows: klik dua kali `dev.cmd`.) Edit halaman → langsung dimuat ulang (hot reload).
-Port dan alamat backend diatur di `.env` (`WEB_PORT`, `API_URL=http://localhost:3001`; contoh di `.env.example`).
-`API_URL` ditanam saat build: untuk hosting taruh di `.env.production` lalu `npm run build` ulang.
+(Windows: double-click `dev.cmd`.) Edit a page → it reloads immediately (hot reload).
+The port and backend address are set in `.env` (`WEB_PORT`, `API_URL=http://localhost:3001`; example in `.env.example`).
+`API_URL` is baked in at build time: for hosting, put it in `.env.production` and run `npm run build` again.
 
-## Struktur
+## Structure
 
 ```
 frontend/
-├── .env / .env.example   WEB_PORT, API_URL (.env.production: API_URL hosting)
-├── vite.shared.ts        API_URL -> kode, Content-Security-Policy di index.html
-├── server.mjs            server :3000 (dev: Vite middleware; --prod: menyajikan dist/), halaman 404
-├── admin/                dasbor: src/routes (rute = file), src/components, vite.config.ts
-├── staff/                aplikasi karyawan (PWA): src/routes, src/pages, public/ (manifest, ikon, push-sw.js)
-├── shared/               tipe kontrak API (salinan backend/src/shared; ubah keduanya bila kontrak berubah)
-├── brand/                logo & generator ikon (npm run icons)
+├── .env / .env.example   WEB_PORT, API_URL (.env.production: hosting API_URL)
+├── vite.shared.ts        API_URL -> code, Content-Security-Policy in index.html
+├── server.mjs            :3000 server (dev: Vite middleware; --prod: serves dist/), 404 page
+├── admin/                dashboard: src/routes (routes = files), src/components, vite.config.ts
+├── staff/                staff app (PWA): src/routes, src/pages, public/ (manifest, icons, push-sw.js)
+├── shared/               API contract types (copy of backend/src/shared; update both when the contract changes)
+├── brand/                logo & icon generator (npm run icons)
 └── scripts/build-cpanel.mjs
 ```
 
-Rute berbasis file (TanStack Router): `staff/src/routes/_auth/_tabs/dashboard.tsx` → `/staff/dashboard`.
-`src/routeTree.gen.ts` dibuat otomatis, jangan diedit. Folder berawalan `_` = layout tanpa segmen URL; `$id` = parameter.
+File-based routing (TanStack Router): `staff/src/routes/_auth/_tabs/dashboard.tsx` → `/staff/dashboard`.
+`src/routeTree.gen.ts` is generated automatically; don't edit it. Folders starting with `_` = layouts without a URL segment; `$id` = parameter.
 
-## Perintah
+## Commands
 
-| Perintah | Fungsi |
+| Command | Purpose |
 |---|---|
-| `npm run dev` | server pengembangan :3000 |
-| `npm run build` / `npm start` | typecheck + build ke `dist/` / sajikan hasil build |
-| `npm run typecheck` · `npm run lint` | cek tipe · ESLint |
-| `npm run icons` | buat ulang ikon dari `brand/*.svg` |
-| `npm run build:cpanel` | paket unggah hosting cPanel, lihat `DEPLOY-CPANEL.md` |
+| `npm run dev` | development server on :3000 |
+| `npm run build` / `npm start` | typecheck + build to `dist/` / serve the build |
+| `npm run typecheck` · `npm run lint` | type check · ESLint |
+| `npm run icons` | regenerate icons from `brand/*.svg` |
+| `npm run build:cpanel` | cPanel hosting upload package, see `DEPLOY-CPANEL.md` |
 
-Kamera, lokasi, instal aplikasi, dan notifikasi push di HP butuh **HTTPS** (hosting dengan SSL). Di komputer,
-`localhost` sudah dianggap aman. Notifikasi push hanya aktif di versi build/hosting (service worker tidak dipasang saat `npm run dev`).
+The camera, location, app install, and push notifications on phones require **HTTPS** (hosting with SSL). On a computer,
+`localhost` already counts as secure. Push notifications are only active in the build/hosted version (the service worker is not installed during `npm run dev`).

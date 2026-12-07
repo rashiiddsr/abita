@@ -4,7 +4,7 @@
  *
  *   /             -> redirect to /staff
  *   /staff/*      -> staff app (PWA, staff/)
- *   /admin/*      -> dashboard for Admin SDM & Kepala Unit (admin/)
+ *   /admin/*      -> dashboard for HR Admins & Unit Heads (admin/)
  *   anything else -> 404 page
  *
  * The browser calls the backend directly at API_URL (.env, baked in at build time; see vite.shared.ts).
@@ -13,7 +13,7 @@
  * HTTPS is provided by the hosting (cPanel / reverse proxy); see DEPLOY-CPANEL.md.
  *
  * Development (`node server.mjs`): both apps run through Vite in middleware mode, with hot reload.
- * Production (`node server.mjs --prod`): serves the builds in dist/admin and dist/karyawan (`npm run build` first).
+ * Production (`node server.mjs --prod`): serves the builds in dist/admin and dist/staff (`npm run build` first).
  */
 import fs from "node:fs";
 import http from "node:http";
@@ -74,6 +74,7 @@ const TYPES = {
   ".task": "application/octet-stream",
   ".map": "application/json; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
+  ".pdf": "application/pdf",
 };
 const COMPRESSIBLE = /\.(html|js|mjs|css|json|webmanifest|svg|map|txt)$/;
 const SECURITY_HEADERS = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "SAMEORIGIN" };

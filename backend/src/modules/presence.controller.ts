@@ -1,4 +1,4 @@
-/** Sesi verifikasi wajah (daftar wajah, absen masuk/pulang) dan riwayat absensi karyawan. */
+/** Face verification sessions (face enrollment, check in/out) and staff attendance history. */
 import { randomUUID } from "node:crypto";
 import { Body, Controller, Get, HttpCode, Param, Post, Query, UploadedFiles, UseInterceptors } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
@@ -24,7 +24,7 @@ const SUCCESS: Record<string, string> = {
   out: "Absen pulang berhasil.",
 };
 
-@ApiTags("Presensi wajah")
+@ApiTags("Face attendance")
 @Controller()
 export class PresenceController {
   @Post("sessions")
@@ -49,7 +49,7 @@ export class PresenceController {
   @Post("sessions/:id/submit")
   @Returns(SubmitResult)
   @HttpCode(200)
-  @Upload({ frames: "files", meta: "JSON: lokasi, akurasi GPS, hasil tantangan gerak kepala" }, ["frames"])
+  @Upload({ frames: "files", meta: "JSON: location, GPS accuracy, head-movement challenge results" }, ["frames"])
   @UseInterceptors(AnyFilesInterceptor({ limits: { fileSize: MAX_FRAME_BYTES + 1, files: 8 } }))
   async submit(@Param("id") id: string, @UploadedFiles() files: UploadFile[] = [], @Body() body: { meta?: string }, @Me() user: User) {
     let meta: Record<string, unknown> = {};

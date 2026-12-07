@@ -1,4 +1,4 @@
-/** Notifikasi: dikelompokkan per tanggal, filter kategori, ketuk untuk membuka detail. */
+/** Notifications: grouped by date, category filter, tap to open the detail. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CalendarClock, CheckCheck, ChevronRight, FileText, FolderOpen, Info, Repeat2, ShieldAlert } from "lucide-react";
 import { useState } from "react";
@@ -31,7 +31,7 @@ const FILTERS: { value: Filter; label: string; kinds?: string[] }[] = [
 ];
 const KNOWN = new Set(["leave", "swap", "shift", "schedule", "attendance", "document"]);
 
-/** Tanggal WIB "YYYY-MM-DD" dari waktu ISO. */
+/** WIB date "YYYY-MM-DD" from an ISO timestamp. */
 const wibDay = (iso: string) => new Date(Date.parse(iso) + 7 * 3600_000).toISOString().slice(0, 10);
 
 export function NotificationsPage() {
@@ -62,7 +62,7 @@ export function NotificationsPage() {
   return (
     <SubPage
       title="Notifikasi"
-      back="/dashboard" // keluar ke beranda (bukan riwayat: detail -> daftar -> detail berputar)
+      back="/dashboard" // exit to home (not history: detail -> list -> detail would loop)
       action={
         unread > 0 && (
           <button type="button" onClick={readAll} className="flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-bold text-brand active:bg-soft">

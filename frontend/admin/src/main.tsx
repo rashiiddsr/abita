@@ -14,7 +14,7 @@ const router = createRouter({
   defaultNotFoundComponent: NotFound,
   defaultPreload: "intent",
   scrollRestoration: true,
-  // query string biasa (?chip=telat&detail=12), bukan format JSON bawaan TanStack
+  // plain query strings (?chip=telat&detail=12), not TanStack's default JSON format
   parseSearch,
   stringifySearch,
 });
@@ -25,7 +25,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-installEnterNext(); // Enter = kolom berikutnya, kolom terakhir = kirim
+installEnterNext(); // Enter = next field, last field = submit
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <RouterProvider router={router} />

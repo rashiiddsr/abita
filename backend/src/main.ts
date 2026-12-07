@@ -52,7 +52,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: new AppLogger() });
   app.set("trust proxy", "loopback"); // client IP from the frontend server proxy (X-Forwarded-For) is trusted only from localhost
   app.disable("x-powered-by");
-  // Frontend dapat berada di origin lain: izinkan pemuatan gambar lintas origin dan penyematan PDF lampiran.
+  // The frontend may live on another origin: allow cross-origin image loads and embedding attachment PDFs.
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: settings.COOKIE_SAMESITE === "none" ? "cross-origin" : "same-site" },
@@ -61,14 +61,14 @@ async function bootstrap() {
     }),
   );
   app.enableCors({ origin: (o, cb) => cb(null, !o || allowedOrigin(o)), credentials: true, maxAge: 86_400 });
-  // Proteksi CSRF: permintaan yang mengubah data hanya diterima dari origin API sendiri atau frontend terdaftar.
+  // CSRF protection: data-changing requests are accepted only from the API's own origin or a registered frontend.
   app.use((req: Request, res: Response, next: () => void) => {
     const origin = req.headers.origin;
     if (!origin || SAFE_METHODS.has(req.method) || allowedOrigin(origin) || sameHost(origin, req)) return next();
     res.status(403).json({ detail: "Origin tidak diizinkan." });
   });
   app.useBodyParser("json", { limit: "5mb" });
-  // hosting (cPanel "Setup Node.js App" dengan Application URL /api) bisa meneruskan alamat tanpa awalan /api
+  // hosting (cPanel "Setup Node.js App" with Application URL /api) may forward paths without the /api prefix
   app.use((req: { url: string }, _res: unknown, next: () => void) => {
     if (/^\/(v1|docs)(\/|\?|$)/.test(req.url)) req.url = `/api${req.url}`;
     next();
@@ -80,7 +80,7 @@ async function bootstrap() {
   app.useGlobalPipes(new SchemaValidationPipe());
   app.useGlobalFilters(new ApiExceptionFilter());
   app.enableShutdownHooks();
-  if (settings.DEBUG || settings.API_DOCS) setupSwagger(app); // production: dokumentasi API hanya bila API_DOCS=true
+  if (settings.DEBUG || settings.API_DOCS) setupSwagger(app); // production: API docs only when API_DOCS=true
   try {
     await app.listen(settings.API_PORT, "0.0.0.0");
   } catch (e) {
@@ -94,7 +94,7 @@ async function bootstrap() {
   if (!settings.DEBUG && settings.JWT_SECRET.length < 32) log("warn", "app", "JWT_SECRET is shorter than 32 characters", { hint: "Use a long random value (e.g. 64 hex chars); changing it signs everyone out once." });
   log("info", "app", "Web origins allowed", { origins: WEB_ORIGINS.join(", "), cookie_samesite: settings.COOKIE_SAMESITE });
   if (settings.DEBUG || settings.API_DOCS) log("info", "app", `API docs at /${DOCS_PATH}`);
-  startInstanceLock(); // tugas terjadwal hanya dijalankan oleh satu proses per database
+  startInstanceLock(); // scheduled jobs run in only one process per database
   // face models are loaded once at start-up, not on the first check-in
   const tf = Date.now();
   loadModels()

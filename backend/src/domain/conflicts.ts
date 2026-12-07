@@ -1,7 +1,7 @@
 /**
- * Benturan antar-catatan seorang karyawan pada tanggal yang sama: absensi, izin/sakit, tukar shift, dan shift yang
- * sudah dimulai. Satu tanggal hanya boleh punya satu keadaan (hadir, izin/sakit, atau ditukar), sehingga setiap
- * pengajuan diperiksa saat dibuat, saat diputuskan, dan saat absensi dikoreksi.
+ * Clashes between a staff member's records on the same date: attendance, leave/sick leave, shift swaps, and shifts that
+ * have already started. A date may only have one state (present, leave/sick leave, or swapped), so every
+ * request is checked when created, when decided, and when attendance is corrected.
  */
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { fmtD } from "../core/time";
@@ -12,7 +12,7 @@ import { runningLock } from "./scheduling";
 const { attendances, leaveRequests } = schema;
 const ACTIVE = ["pending", "approved"];
 
-/** Tanggal (urut) dalam rentang [start, end] yang sudah punya check in. */
+/** Dates (sorted) in the range [start, end] that already have a check-in. */
 export async function attendedDays(userId: number, start: string, end: string, q: DB = db()): Promise<string[]> {
   const rows = await q
     .select({ d: attendances.workDate })
@@ -21,7 +21,7 @@ export async function attendedDays(userId: number, start: string, end: string, q
   return [...new Set(rows.map((r) => r.d))].sort();
 }
 
-/** Pengajuan izin/sakit berstatus `statuses` yang mencakup tanggal `day`. */
+/** Leave/sick leave request with status in `statuses` that covers date `day`. */
 export async function leaveOn(userId: number, day: string, statuses: string[] = ACTIVE, q: DB = db()): Promise<LeaveRequest | null> {
   const [r] = await q
     .select()
@@ -34,8 +34,8 @@ export async function leaveOn(userId: number, day: string, statuses: string[] = 
 const KIND = (k: string) => (k === "sakit" ? "sakit" : "izin");
 
 /**
- * Alasan tukar shift tidak boleh dijalankan, atau null bila aman. Diperiksa per orang per tanggal yang berubah:
- * sudah absen, punya izin/sakit (menunggu/disetujui), atau shift hari ini sudah dimulai.
+ * Reason the shift swap may not proceed, or null if safe. Checked per person per changed date:
+ * already checked in, has leave/sick leave (pending/approved), or today's shift has already started.
  */
 export async function swapConflict(
   a: { id: number; name: string },
@@ -47,7 +47,7 @@ export async function swapConflict(
   now: Date = new Date(),
   q: DB = db(),
 ): Promise<string | null> {
-  // [orang, tanggal, jenis shift baru orang itu pada tanggal tersebut (null = shiftnya pindah ke rekan)]
+  // [person, date, that person's new shift type on that date (null = their shift moves to the partner)]
   const cells: [typeof a, string, number | null][] =
     d1 === d2
       ? [

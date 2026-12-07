@@ -13,7 +13,7 @@ function LupaSandiPage() {
   const [done, setDone] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  // halaman disimpan tersembunyi saat kembali ke Masuk: kembalikan ke keadaan awal saat ditinggalkan
+  // the page is kept hidden when going back to sign-in: reset to the initial state when leaving
   useEffect(
     () => () => {
       setEmail("");

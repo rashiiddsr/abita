@@ -6,7 +6,7 @@ import type { CredentialResult, User } from "@/lib/types";
 import { useToast } from "./providers";
 import { Button, Modal, ModalHead, cx } from "./ui";
 
-/** Hasil buat akun / reset kata sandi (satu akun): kata sandi selalu ditampilkan sekali, plus status pengiriman email. */
+/** Result of account creation / password reset (one account): the password is always shown once, plus email delivery status. */
 export function CredentialNotice({ name, email, result, onClose }: { name: string; email: string | null; result: CredentialResult; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -49,7 +49,7 @@ export function CredentialNotice({ name, email, result, onClose }: { name: strin
   );
 }
 
-/** Konfirmasi reset kata sandi: sistem membuat kata sandi baru dan mengirimnya ke email pengguna. */
+/** Password reset confirmation: the system generates a new password and emails it to the user. */
 export function ResetPasswordFlow({ user, onClose }: { user: User; onClose: () => void }) {
   const toast = useToast();
   const [result, setResult] = useState<CredentialResult | null>(null);
@@ -75,7 +75,7 @@ export function ResetPasswordFlow({ user, onClose }: { user: User; onClose: () =
   );
 }
 
-/** Daftar kata sandi baru untuk akun yang emailnya gagal terkirim (impor / reset massal). Tampil sekali. */
+/** New passwords for accounts whose email failed to send (import / bulk reset). Shown once. */
 export function CredentialList({ rows }: { rows: { name: string; email: string; temp_password: string | null; error: string | null }[] }) {
   const [copied, setCopied] = useState(false);
   if (!rows.length) return null;

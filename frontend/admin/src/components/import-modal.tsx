@@ -4,8 +4,8 @@ import { errMsg } from "@/lib/api";
 import { Button, Modal, ModalHead, cx } from "./ui";
 
 /**
- * Impor massal dari Excel: 1) unduh template, 2) pilih file, 3) hasil (jumlah + kesalahan per baris).
- * Dipakai di Karyawan dan Jadwal.
+ * Bulk import from Excel: 1) download template, 2) pick file, 3) results (counts + per-row errors).
+ * Used in Karyawan (Staff) and Jadwal (Schedule).
  */
 export function ImportModal<R>({
   title,
@@ -19,7 +19,7 @@ export function ImportModal<R>({
   title: string;
   sub?: string;
   template: { label: string; download: () => Promise<void> };
-  /** isi tambahan di atas langkah (mis. pilihan bulan) */
+  /** extra content above the steps (e.g. month picker) */
   extra?: ReactNode;
   upload: (file: File) => Promise<R>;
   renderResult: (r: R) => ReactNode;
@@ -120,7 +120,7 @@ export function ImportModal<R>({
   );
 }
 
-/** Ringkasan hasil impor: angka + daftar kesalahan per baris. */
+/** Import result summary: counts + per-row error list. */
 export function ImportSummary({
   stats,
   errors,
@@ -129,7 +129,7 @@ export function ImportSummary({
 }: {
   stats: { label: string; value: number; tone?: "ok" | "warn" }[];
   errors: string[];
-  /** true = ada kesalahan berarti tidak ada yang disimpan (karyawan); false = baris lain tetap disimpan (jadwal) */
+  /** true = any error means nothing is saved (staff); false = other rows are still saved (schedule) */
   blocking?: boolean;
   children?: ReactNode;
 }) {

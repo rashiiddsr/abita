@@ -4,8 +4,8 @@ import { cx } from "./ui";
 export type PillTab<T extends string> = { value: T; label: string; count?: number; dot?: string };
 
 /**
- * Tab utama halaman (segmented control): wadah abu membulat, sorotan tab aktif bergeser halus.
- * Dipakai untuk filter status/kategori (kiri) dan preset tanggal (kanan) agar tampilan seragam.
+ * Main page tabs (segmented control): rounded grey container, the active tab highlight slides smoothly.
+ * Used for status/category filters (left) and date presets (right) for a consistent look.
  */
 export function PillTabs<T extends string>({
   value,
@@ -17,14 +17,14 @@ export function PillTabs<T extends string>({
   value: T | null;
   tabs: PillTab<T>[];
   onChange: (v: T) => void;
-  /** aria-label untuk grup tab */
+  /** aria-label for the tab group */
   label?: string;
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
 
-  // posisi sorotan diukur dari tombol aktif dan ditulis langsung ke style (tanpa state)
+  // highlight position is measured from the active button and written straight to style (no state)
   useLayoutEffect(() => {
     const el = box.current;
     const hl = pill.current;
@@ -35,7 +35,7 @@ export function PillTabs<T extends string>({
         hl.style.opacity = "0";
         return;
       }
-      const first = hl.style.opacity !== "1"; // pertama kali tampil: langsung di tempat, tanpa animasi geser
+      const first = hl.style.opacity !== "1"; // first render: place it directly, no slide animation
       if (first) hl.style.transition = "none";
       hl.style.opacity = "1";
       hl.style.width = `${on.offsetWidth}px`;

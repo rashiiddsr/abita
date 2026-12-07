@@ -1,4 +1,4 @@
-/** Penyimpanan file lokal (STORAGE_DIR): foto absen, lampiran SKD, foto profil, hasil ekspor. */
+/** Local file storage (STORAGE_DIR): attendance photos, SKD attachments, profile photos, exports. */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { settings } from "./config";
@@ -12,11 +12,11 @@ const MAGIC: Record<string, Buffer[]> = {
   "application/pdf": [Buffer.from("%PDF")],
 };
 
-/** Isi file harus cocok dengan jenisnya (cegah file berbahaya berganti nama). */
+/** File content must match its type (blocks renamed malicious files). */
 export const magicOk = (mime: string, data: Buffer) => (MAGIC[mime] ?? []).some((m) => data.subarray(0, m.length).equals(m));
 
 const OOXML = [Buffer.from("PK\x03\x04", "latin1")];
-/** Dokumen (menu Dokumen): ekstensi -> jenis & tanda awal isi file. Jenis dari browser tidak dipercaya. */
+/** Documents (Dokumen menu): extension -> type & leading file signature. The browser's type is not trusted. */
 export const DOC_TYPES: Record<string, { mime: string; magic: Buffer[]; inline: boolean }> = {
   ".pdf": { mime: "application/pdf", magic: MAGIC["application/pdf"], inline: true },
   ".jpg": { mime: "image/jpeg", magic: MAGIC["image/jpeg"], inline: true },
@@ -28,7 +28,7 @@ export const DOC_TYPES: Record<string, { mime: string; magic: Buffer[]; inline: 
   ".pptx": { mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", magic: OOXML, inline: false },
 };
 
-/** Path absolut di dalam STORAGE_DIR (tolak path yang keluar folder). */
+/** Absolute path inside STORAGE_DIR (rejects paths that escape the folder). */
 export function resolveStored(rel: string): string {
   const root = path.resolve(settings.STORAGE_DIR);
   const full = path.resolve(root, rel);

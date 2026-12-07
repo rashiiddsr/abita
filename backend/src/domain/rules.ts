@@ -1,4 +1,4 @@
-/** Aturan bisnis murni: shift, keterlambatan, tanggal kerja, sesi verifikasi wajah, prasyarat masuk/pulang. */
+/** Pure business rules: shifts, lateness, work date, face verification sessions, check-in/out prerequisites. */
 import { randomInt } from "node:crypto";
 import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { db, schema, type DB } from "../db";
@@ -6,7 +6,7 @@ import type { Attendance, ShiftType, User } from "../db/schema";
 import { getSetting } from "../core/settings";
 import { addDays, fmtD, localHm, shiftWindow, workDateOf } from "../core/time";
 
-// Liveness: hadap, toleh kiri & kanan (urutan acak), hadap. Kedip tidak dipakai (sering gagal di kamera HP).
+// Liveness: face forward, turn left & right (random order), face forward. Blinking is not used (often fails on phone cameras).
 export const ACTIVE_CHALLENGES = ["turn_left", "turn_right"];
 export const ENROLL_CHALLENGES = ["center", "turn_left", "turn_right", "center"];
 
@@ -77,17 +77,17 @@ export async function shiftFor(userId: number, day: string, q: DB = db()): Promi
   return r ? { ...r.a, shiftType: r.t } : null;
 }
 
-/** Menit terlambat terhadap jam mulai shift (0 = tepat waktu / lebih awal). null jika tidak ada jadwal shift. */
+/** Minutes late relative to the shift start (0 = on time / early). null if no shift is scheduled. */
 export async function lateMinutes(checkedAt: Date, a: Assignment | null): Promise<number | null> {
   if (!a) return null;
   const [start] = shiftWindow(a.date, a.shiftType.startTime, a.shiftType.endTime);
   return Math.max(0, Math.floor((checkedAt.getTime() - start.getTime()) / 60000));
 }
 
-// ------------------------------------------------------------------ jendela absen
-// Check in: [mulai − checkin_open_before_min, mulai + checkin_close_after_min];
-// check out: [selesai − checkout_open_before_min, selesai + checkout_close_after_min] (Pengaturan › Jam shift).
-// Shift lintas tengah malam milik tanggal mulainya; check out dini hari tetap dicatat ke tanggal itu.
+// ------------------------------------------------------------------ attendance windows
+// Check in: [start − checkin_open_before_min, start + checkin_close_after_min];
+// check out: [end − checkout_open_before_min, end + checkout_close_after_min] (Pengaturan › Jam shift (Settings › Shift hours)).
+// An overnight shift belongs to its start date; an early-morning check-out is still recorded on that date.
 
 export type WindowMin = { inBefore: number; inAfter: number; outBefore: number; outAfter: number };
 export type Windows = { start: Date; end: Date; inOpen: Date; inClose: Date; outOpen: Date; outClose: Date };
@@ -110,15 +110,15 @@ export function windowsOf(date: string, startTime: string, endTime: string, m: W
 export const windowsFor = async (a: Assignment, m?: WindowMin) => windowsOf(a.date, a.shiftType.startTime, a.shiftType.endTime, m ?? (await windowMinutes()));
 
 /**
- * Tanggal kerja untuk absen:
- * - out: shift yang sudah check in & belum check out (hari ini, lalu kemarin untuk shift malam), utamakan yang jendelanya masih buka;
- * - in: shift yang jendela check in-nya sedang buka (hari ini, besok untuk shift dini hari, kemarin);
- * - selain itu tanggal hari ini.
+ * Work date for attendance:
+ * - out: the shift checked in & not yet checked out (today, then yesterday for night shifts), preferring one whose window is still open;
+ * - in: the shift whose check-in window is currently open (today, tomorrow for early-morning shifts, yesterday);
+ * - otherwise today's date.
  */
 export type DayInfo = { a: Assignment | null; recs: Record<string, Attendance> };
 export type Days = Map<string, DayInfo>;
 
-/** Jadwal + catatan absen satu karyawan untuk kemarin, hari ini, dan besok — dua query (dipakai /me & prasyarat absen). */
+/** One staff member's schedule + attendance records for yesterday, today, and tomorrow — two queries (used by /me & attendance prerequisites). */
 export async function daysAround(userId: number, at: Date = new Date(), q: DB = db()): Promise<Days> {
   const t = workDateOf(at);
   const days = [addDays(t, -1), t, addDays(t, 1)];
@@ -151,7 +151,7 @@ export async function resolveWorkDate(user: Pick<User, "id">, purpose: string, a
       if (!a || at <= winOf(a, m).outClose) return d;
       open.push(d);
     }
-    return open[0] ?? t; // jendela sudah tutup: tetap tanggal itu (pesan "batas check out lewat")
+    return open[0] ?? t; // window already closed: still that date (message "check-out deadline passed")
   }
   if (purpose === "in") {
     for (const d of [t, addDays(t, 1), addDays(t, -1)]) {
@@ -164,7 +164,7 @@ export async function resolveWorkDate(user: Pick<User, "id">, purpose: string, a
   return t;
 }
 
-/** Tanggal yang ditampilkan sebagai "hari ini" di aplikasi: shift yang sedang berjalan / bisa check in, selain itu hari ini. */
+/** Date shown as "today" in the app: the shift currently running / open for check-in, otherwise today. */
 export async function activeWorkDate(user: Pick<User, "id">, at: Date = new Date(), q: DB = db(), pre?: Days): Promise<string> {
   const days = pre ?? (await daysAround(user.id, at, q));
   const out = await resolveWorkDate(user, "out", at, q, days);
@@ -175,7 +175,7 @@ export async function activeWorkDate(user: Pick<User, "id">, at: Date = new Date
 
 const when = (d: Date, at: Date) => (workDateOf(d) === workDateOf(at) ? `pukul ${localHm(d)}` : `${fmtD(workDateOf(d))} pukul ${localHm(d)}`);
 
-/** Prasyarat absen: null bila boleh, selain itu kode + pesan (dengan jam buka/tutup jendela bila relevan). */
+/** Attendance prerequisite: null if allowed, otherwise code + message (with window open/close times where relevant). */
 export async function prerequisite(user: User, purpose: string, at: Date = new Date(), q: DB = db()): Promise<{ code: string; message: string } | null> {
   const fail = (code: string, message = msg(code)) => ({ code, message });
   if (!["enroll", "reenroll", "in", "out"].includes(purpose)) return fail("INVALID_PURPOSE");
@@ -189,8 +189,8 @@ export async function prerequisite(user: User, purpose: string, at: Date = new D
   const { a, recs } = dayOf(days, day);
   if (purpose === "in") {
     if ("in" in recs) return fail("ALREADY_CHECKED_IN");
-    if (!a) return fail("NO_SHIFT"); // check in hanya pada hari berjadwal
-    // izin/sakit yang sudah disetujui: tanggal itu tidak boleh sekaligus tercatat hadir
+    if (!a) return fail("NO_SHIFT"); // check-in only on scheduled days
+    // approved leave/sick leave: that date must not also be recorded as present
     const [lv] = await q
       .select({ kind: schema.leaveRequests.kind })
       .from(schema.leaveRequests)
@@ -213,12 +213,12 @@ export async function prerequisite(user: User, purpose: string, at: Date = new D
   return null;
 }
 
-/** reason_code jika purpose tidak boleh dijalankan sekarang, null jika boleh. */
+/** reason_code if purpose may not run now, null if allowed. */
 export async function checkPrerequisite(user: User, purpose: string, at: Date = new Date(), q: DB = db()): Promise<string | null> {
   return (await prerequisite(user, purpose, at, q))?.code ?? null;
 }
 
-/** Validasi sesi & langsung tandai terpakai (sekali pakai, UPDATE atomik). reason_code jika gagal. */
+/** Validate the session & mark it used immediately (single use, atomic UPDATE). reason_code on failure. */
 export async function claimSession(sessionId: string, user: Pick<User, "id">, at: Date = new Date(), q: DB = db()): Promise<string | null> {
   const [s] = await q.select().from(schema.faceSessions).where(eq(schema.faceSessions.id, sessionId));
   if (!s || s.userId !== user.id) return "SESSION_NOT_FOUND";
@@ -231,7 +231,7 @@ export async function claimSession(sessionId: string, user: Pick<User, "id">, at
   return null;
 }
 
-// ------------------------------------------------------------------ lokasi
+// ------------------------------------------------------------------ location
 
 export function haversineM(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6_371_000;
@@ -242,7 +242,7 @@ export function haversineM(lat1: number, lng1: number, lat2: number, lng2: numbe
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-/** Lolos jika jarak - min(akurasi, kelonggaran maks.) <= radius. */
+/** Passes if distance - min(accuracy, max allowance) <= radius. */
 export function checkGeofence(
   lat: number | null,
   lng: number | null,

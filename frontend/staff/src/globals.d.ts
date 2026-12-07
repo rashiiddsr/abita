@@ -1,2 +1,2 @@
-/** URL backend (API_URL), disisipkan saat build oleh vite.shared.ts. String kosong berarti origin yang sama. */
+/** Backend URL (API_URL), injected at build time by vite.shared.ts. An empty string means same origin. */
 declare const __API_URL__: string;

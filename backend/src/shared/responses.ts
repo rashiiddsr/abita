@@ -1,6 +1,6 @@
 /**
- * Bentuk respons /api/v1 (snake_case). Satu sumber untuk API (tipe pemeta di domain/out.ts),
- * dokumentasi Swagger, dan tipe di aplikasi admin & karyawan: ganti nama field di sini -> build gagal di semua pemakainya.
+ * /api/v1 response shapes (snake_case). Single source for the API (mapper types in domain/out.ts),
+ * Swagger docs, and types in the admin & staff apps: rename a field here -> the build fails for every user of it.
  */
 import { z } from "zod";
 import { Challenge, DayStatus, EmploymentType, HolidayKind, LeaveKind, ReqStatus, Role, zDay, zTimestamp } from "./common";
@@ -11,7 +11,7 @@ const int = z.number().int();
 const num = z.number();
 const bool = z.boolean();
 
-// ------------------------------------------------------------------ akun & kantor
+// ------------------------------------------------------------------ accounts & offices
 
 export const User = z
   .object({
@@ -31,8 +31,8 @@ export const User = z
     is_active: n(bool),
     last_seen_at: n(zTimestamp),
     has_avatar: bool,
-    must_change_password: bool.describe("akun baru / direset admin: wajib membuat kata sandi sendiri"),
-    head_units: z.array(str).describe("Kepala Unit: unit yang dipimpin (unit utama dulu; diatur di Kelola Unit); selain itu kosong"),
+    must_change_password: bool.describe("new account / reset by admin: must create their own password"),
+    head_units: z.array(str).describe("Unit Head: units led (main unit first; set in Kelola Unit (Manage Units)); empty otherwise"),
   })
   .meta({ id: "User" });
 export type User = z.infer<typeof User>;
@@ -51,23 +51,37 @@ export const TodayStatus = z
     late_minutes: n(int),
     shift: n(z.object({ shift: ShiftType, start: zTimestamp, end: zTimestamp })),
     leave: n(LeaveKind),
-    window: n(z.object({ in_open: zTimestamp, in_close: zTimestamp, out_open: zTimestamp, out_close: zTimestamp })).describe("jendela check in / check out shift ini"),
+    window: n(z.object({ in_open: zTimestamp, in_close: zTimestamp, out_open: zTimestamp, out_close: zTimestamp })).describe("check-in / check-out windows of this shift"),
   })
   .meta({ id: "TodayStatus" });
 export type TodayStatus = z.infer<typeof TodayStatus>;
 
 export const Me = z
-  .object({ user: User, face_enrolled: bool, today: TodayStatus, office: n(Office), unread_notifications: int, pending_requests: int })
+  .object({
+    user: User,
+    face_enrolled: bool,
+    today: TodayStatus,
+    office: n(Office),
+    unread_notifications: int,
+    pending_requests: int,
+    signed_in_with: z.enum(["password", "google"]).describe("How this session was opened; google + must_change_password = new password without the current one"),
+  })
   .meta({ id: "Me" });
 export type Me = z.infer<typeof Me>;
 
 export const AppConfig = z
-  .object({ org_name: str, helpdesk_whatsapp: str, helpdesk_email: str, max_attachment_mb: num })
+  .object({
+    org_name: str,
+    helpdesk_whatsapp: str,
+    helpdesk_email: str,
+    max_attachment_mb: num,
+    google_client_id: str.describe("OAuth client ID for Sign in with Google; empty = disabled"),
+  })
   .meta({ id: "AppConfig" });
 export type AppConfig = z.infer<typeof AppConfig>;
 
 export const CredentialResult = z
-  .object({ email_sent: bool, email_error: n(str), temp_password: n(str).describe("Kata sandi akun (buat / reset satu akun): tampilkan sekali ke admin") })
+  .object({ email_sent: bool, email_error: n(str), temp_password: n(str).describe("Account password (create / reset one account): show it to the admin once") })
   .meta({ id: "CredentialResult" });
 export type CredentialResult = z.infer<typeof CredentialResult>;
 
@@ -79,14 +93,14 @@ export const UnitOut = z
   .object({
     id: int,
     name: str,
-    heads: z.array(UnitHead).describe("Kepala Unit unit ini (bisa lebih dari satu)"),
-    head_name: n(str).describe("nama Kepala Unit digabung koma; null bila belum ada"),
+    heads: z.array(UnitHead).describe("Unit Heads of this unit (may be several)"),
+    head_name: n(str).describe("Unit Head names, comma-joined; null when none"),
     staff_count: int,
   })
   .meta({ id: "UnitOut" });
 export type UnitOut = z.infer<typeof UnitOut>;
 
-// ------------------------------------------------------------------ presensi
+// ------------------------------------------------------------------ attendance
 
 export const AttendanceOut = z
   .object({
@@ -141,7 +155,7 @@ export const SubmitResult = z
     attendance: n(AttendanceOut),
     match_score: n(num),
     distance_m: n(num),
-    scores: n(z.record(str, z.unknown())).optional().describe("hanya di mode pengembangan"),
+    scores: n(z.record(str, z.unknown())).optional().describe("development mode only"),
   })
   .meta({ id: "SubmitResult" });
 export type SubmitResult = z.infer<typeof SubmitResult>;
@@ -169,8 +183,8 @@ export const DailyRow = z
     in_id: n(int),
     out_id: n(int),
     late_minutes: n(int),
-    in_diff_min: n(int).describe("check in − jam mulai shift (menit; negatif = lebih awal)"),
-    out_diff_min: n(int).describe("check out − jam selesai shift (menit; negatif = pulang lebih awal)"),
+    in_diff_min: n(int).describe("check-in − shift start (minutes; negative = early)"),
+    out_diff_min: n(int).describe("check-out − shift end (minutes; negative = left early)"),
     has_photo: bool,
     location_ok: n(bool),
     location_note: n(str),
@@ -242,7 +256,7 @@ export type RangeRow = z.infer<typeof RangeRow>;
 export const RangeSummary = z.object({ start: zDay, end: zDay, rows: z.array(RangeRow) }).meta({ id: "RangeSummary" });
 export type RangeSummary = z.infer<typeof RangeSummary>;
 
-// ------------------------------------------------------------------ pengajuan
+// ------------------------------------------------------------------ requests
 
 export const LeaveOut = z
   .object({
@@ -271,7 +285,7 @@ export const LeaveOut = z
   .meta({ id: "Leave" });
 export type LeaveOut = z.infer<typeof LeaveOut>;
 
-export const SwapStage = z.enum(["peer", "review", "done"]).describe("peer = menunggu rekan · review = menunggu Kepala Unit · done");
+export const SwapStage = z.enum(["peer", "review", "done"]).describe("peer = awaiting colleague · review = awaiting Unit Head · done");
 export const PeerStatus = z.enum(["pending", "accepted", "declined"]);
 
 export const SwapOut = z
@@ -293,7 +307,7 @@ export const SwapOut = z
     reviewer_name: n(str),
     escalated: bool,
     can_review: bool,
-    target_user_id: n(int).describe('rekan tujuan (null = pengajuan lama "ubah shift")'),
+    target_user_id: n(int).describe('target colleague (null = legacy "ubah shift" (change shift) request)'),
     target_name: n(str),
     target_code: n(str),
     target_date: n(zDay),
@@ -301,7 +315,7 @@ export const SwapOut = z
     peer_note: n(str),
     peer_responded_at: n(zTimestamp),
     stage: SwapStage,
-    direction: z.enum(["in", "out"]).describe("in = pengajuan rekan untuk saya"),
+    direction: z.enum(["in", "out"]).describe("in = a colleague's request to me"),
     can_respond: bool,
     summary: str,
   })
@@ -316,7 +330,7 @@ export const AppNotification = z
   .meta({ id: "Notification" });
 export type AppNotification = z.infer<typeof AppNotification>;
 
-// ------------------------------------------------------------------ jadwal
+// ------------------------------------------------------------------ schedules
 
 export const ShiftDay = z.object({ date: zDay, user_id: int, shift: ShiftType, pending_swap: bool }).meta({ id: "ShiftDay" });
 export type ShiftDay = z.infer<typeof ShiftDay>;
@@ -341,11 +355,11 @@ export const SchedulePattern = z
   .object({
     id: int,
     name: str,
-    sequence: z.array(n(int)).describe("id jenis shift per hari; null = libur"),
+    sequence: z.array(n(int)).describe("shift type id per day; null = day off"),
     active: bool,
     users: int,
-    unit: n(str).describe("null = pola global Admin SDM"),
-    editable: bool.describe("boleh diubah oleh akun yang sedang masuk"),
+    unit: n(str).describe("null = HR Admin's global pattern"),
+    editable: bool.describe("editable by the signed-in account"),
   })
   .meta({ id: "SchedulePattern" });
 export type SchedulePattern = z.infer<typeof SchedulePattern>;
@@ -375,7 +389,7 @@ export type BulkResult = z.infer<typeof BulkResult>;
 export const KuNotifPrefs = z.object({ leave: bool, swap: bool, attendance: bool, schedule: bool }).meta({ id: "NotifPrefs" });
 export type KuNotifPrefs = z.infer<typeof KuNotifPrefs>;
 
-// ------------------------------------------------------------------ dasbor & karyawan (admin)
+// ------------------------------------------------------------------ dashboard & staff (admin)
 
 export const Dashboard = z
   .object({
@@ -424,16 +438,16 @@ export const StaffDay = z
   .meta({ id: "StaffDay" });
 export type StaffDay = z.infer<typeof StaffDay>;
 
-/** Rekap kehadiran karyawan sendiri (menu Shift › Rekap), untuk rentang tanggal. */
+/** Staff member's own attendance recap (Shift › Rekap (Recap) menu) for a date range. */
 export const MyRecap = z
   .object({
     start: zDay,
     end: zDay,
     label: str,
-    scheduled: int.describe("hari berjadwal"),
+    scheduled: int.describe("scheduled days"),
     present: int,
     on_time: int,
-    late: int.describe("hadir melewati toleransi keterlambatan"),
+    late: int.describe("present past the lateness tolerance"),
     izin: int,
     sakit: int,
     absent: int,
@@ -456,18 +470,18 @@ export const StaffDetail = z
   .meta({ id: "StaffDetail" });
 export type StaffDetail = z.infer<typeof StaffDetail>;
 
-// ------------------------------------------------------------------ pengaturan
+// ------------------------------------------------------------------ settings
 
 export const AppSettings = z
   .object({
-    checkin_open_before_min: int.describe("check in dibuka N menit sebelum jam mulai shift"),
-    checkin_close_after_min: int.describe("check in ditutup N menit setelah jam mulai shift"),
-    checkout_open_before_min: int.describe("check out dibuka N menit sebelum jam selesai shift"),
-    checkout_close_after_min: int.describe("check out ditutup N menit setelah jam selesai shift"),
+    checkin_open_before_min: int.describe("check-in opens N minutes before shift start"),
+    checkin_close_after_min: int.describe("check-in closes N minutes after shift start"),
+    checkout_open_before_min: int.describe("check-out opens N minutes before shift end"),
+    checkout_close_after_min: int.describe("check-out closes N minutes after shift end"),
     escalation_hours: num,
     sdm_decides_headless: bool,
     schedule_deadline_day: int,
-    helpdesk_email: str.describe("kontak bantuan di aplikasi karyawan"),
+    helpdesk_email: str.describe("help contact in the staff app"),
     helpdesk_whatsapp: str,
   })
   .meta({ id: "AppSettings" });
@@ -478,7 +492,7 @@ export const SmtpConfig = z
   .meta({ id: "SmtpConfig" });
 export type SmtpConfig = z.infer<typeof SmtpConfig>;
 
-// ------------------------------------------------------------------ laporan
+// ------------------------------------------------------------------ reports
 
 export const ExportOut = z.object({ id: int, name: str, meta: str, by: n(str), at: zTimestamp, ready: bool }).meta({ id: "Export" });
 export type ExportOut = z.infer<typeof ExportOut>;
@@ -606,7 +620,7 @@ export type StaffReport = z.infer<typeof StaffReport>;
 export const Report = z.discriminatedUnion("tab", [AttendanceReport, RequestReport, ScheduleReport, StaffReport]).meta({ id: "Report" });
 export type Report = z.infer<typeof Report>;
 
-// ------------------------------------------------------------------ impor & reset massal
+// ------------------------------------------------------------------ import & bulk reset
 
 export const ImportCredential = z.object({ name: str, email: str, temp_password: n(str), error: n(str) }).meta({ id: "ImportCredential" });
 export type ImportCredential = z.infer<typeof ImportCredential>;
@@ -619,8 +633,8 @@ export type StaffImportResult = z.infer<typeof StaffImportResult>;
 export const ScheduleImportResult = BulkResult.extend({ errors: z.array(str) }).meta({ id: "ScheduleImportResult" });
 export type ScheduleImportResult = z.infer<typeof ScheduleImportResult>;
 
-/** Hasil aksi massal: jumlah berhasil + daftar yang gagal beserta alasannya. */
-/** Kunci publik VAPID untuk PushManager.subscribe() + jumlah perangkat akun ini yang berlangganan. */
+/** Bulk action result: number succeeded + the failed items with their reasons. */
+/** VAPID public key for PushManager.subscribe() + number of this account's subscribed devices. */
 export const PushConfig = z.object({ public_key: str, devices: int }).meta({ id: "PushConfig" });
 export type PushConfig = z.infer<typeof PushConfig>;
 
@@ -632,7 +646,7 @@ export type BulkActionResult = z.infer<typeof BulkActionResult>;
 export const BulkResetResult =z.object({ sent: int, failed: z.array(ImportCredential) }).meta({ id: "BulkResetResult" });
 export type BulkResetResult = z.infer<typeof BulkResetResult>;
 
-// ------------------------------------------------------------------ umum
+// ------------------------------------------------------------------ general
 
 
 export const Message = z.object({ message: str }).meta({ id: "Message" });
@@ -654,7 +668,7 @@ export const Health = z
   .meta({ id: "Health" });
 export type Health = z.infer<typeof Health>;
 
-// ------------------------------------------------------------------ dokumen
+// ------------------------------------------------------------------ documents
 
 export const FileCategory = z.object({ id: int, name: str, file_count: int }).meta({ id: "FileCategory" });
 export type FileCategory = z.infer<typeof FileCategory>;
@@ -665,13 +679,13 @@ export const FolderOut = z
     name: str,
     description: n(str),
     available_from: n(zDay),
-    units: z.array(str).describe("kosong = semua unit"),
-    employment_types: z.array(EmploymentType).describe("kosong = semua tipe"),
+    units: z.array(str).describe("empty = all units"),
+    employment_types: z.array(EmploymentType).describe("empty = all types"),
     reminder_date: n(zDay),
     reminder_message: n(str),
     reminder_sent: bool,
     file_count: int,
-    size: int.describe("total ukuran file (byte)"),
+    size: int.describe("total file size (bytes)"),
     updated_at: zTimestamp,
   })
   .meta({ id: "FolderOut" });
@@ -680,14 +694,14 @@ export type FolderOut = z.infer<typeof FolderOut>;
 export const FileOut = z
   .object({
     id: int,
-    name: str.describe("nama tampilan tanpa ekstensi"),
-    ext: str.describe("mis. .pdf"),
+    name: str.describe("display name without extension"),
+    ext: str.describe("e.g. .pdf"),
     mime: str,
     size: int,
-    inline: bool.describe("bisa dibuka langsung di browser (PDF/gambar)"),
+    inline: bool.describe("can be opened directly in the browser (PDF/image)"),
     folder_id: n(int),
     owner_id: n(int),
-    owner: n(z.object({ id: int, name: str, employee_code: str, unit: n(str) })).describe("pemilik file karyawan"),
+    owner: n(z.object({ id: int, name: str, employee_code: str, unit: n(str) })).describe("owner of a staff file"),
     category: n(z.object({ id: int, name: str })),
     uploaded_by: n(str),
     created_at: zTimestamp,

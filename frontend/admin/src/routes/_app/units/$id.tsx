@@ -36,7 +36,7 @@ function UnitDetail() {
   useCrumb(unit?.name);
   const back = null;
 
-  // diurutkan sebelum return awal (aturan hook)
+  // sorted before the early return (rules of hooks)
   const { sorted, sort, toggle: sortBy } = useSort(staff.data ?? [], {
     name: (r) => r.user.name,
     tipe: (r) => tipe(r.user.employment_type).label.replace("—", ""),

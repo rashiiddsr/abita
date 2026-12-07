@@ -1,8 +1,8 @@
 /**
- * Tukar shift antar-rekan satu unit dan status terbit jadwal bulanan.
- * Tanggal sama : A dan B bertukar jenis shift (harus berbeda).
- * Beda tanggal : B menggantikan A pada `date`, A menggantikan B pada `target_date` (masing-masing harus libur di tanggal tujuan).
- * Alur: B menerima/menolak -> Kepala Unit memutuskan -> jadwal berubah otomatis.
+ * Shift swaps between colleagues in the same unit, and the monthly schedule published status.
+ * Same date      : A and B swap shift types (must differ).
+ * Different date : B replaces A on `date`, A replaces B on `target_date` (each must be off on the target date).
+ * Flow: B accepts/declines -> Unit Head decides -> schedule changes automatically.
  */
 import { and, asc, eq, gte, inArray, ne, or } from "drizzle-orm";
 import { scopeUnits } from "../core/auth";
@@ -18,9 +18,9 @@ import { activeUser, notify, wants } from "./services";
 
 const { schedulePeriods, swapRequests, shiftAssignments, notifications, units, users } = schema;
 
-// ============================================================ jadwal bulanan
+// ============================================================ monthly schedule
 
-/** published | draft. Bulan berjalan & sebelumnya tanpa catatan dianggap terbit (data lama). */
+/** published | draft. Current & earlier months without a record count as published (legacy data). */
 export async function periodStatus(unit: string | null, month: string, q: DB = db()): Promise<string> {
   if (!unit) return "published";
   const [row] = await q
@@ -33,7 +33,7 @@ export async function periodStatus(unit: string | null, month: string, q: DB = d
 
 export const isPublished = async (unit: string | null, day: string, q: DB = db()) => (await periodStatus(unit, monthKey(day), q)) === "published";
 
-/** Batas terbit jadwal `month`: tanggal N bulan sebelumnya (Pengaturan › Aturan, default 25). */
+/** Publish deadline for the `month` schedule: day N of the previous month (Pengaturan › Aturan (Settings › Rules), default 25). */
 export async function deadline(month: string): Promise<string> {
   const prevLast = addDays(`${month}-01`, -1);
   const day = Number(await getSetting("schedule_deadline_day")) || 25;
@@ -41,7 +41,7 @@ export async function deadline(month: string): Promise<string> {
   return `${prevLast.slice(0, 8)}${String(Math.min(Math.max(day, 1), maxD)).padStart(2, "0")}`;
 }
 
-/** Pengingat jadwal bulan depan, maksimal sekali sehari (dipanggil saat dasbor memuat akun). */
+/** Next month's schedule reminder, at most once a day (called when the dashboard loads the account). */
 export async function scheduleReminder(user: User) {
   const t = today();
   const month = nextMonth(t);
@@ -69,17 +69,17 @@ export async function scheduleReminder(user: User) {
   if (!sent) await notify(user.id, "schedule", title, body, "/schedule");
 }
 
-// ============================================================ tukar shift
+// ============================================================ shift swaps
 
-/** peer = menunggu rekan, review = menunggu Kepala Unit, done = selesai. */
+/** peer = awaiting colleague, review = awaiting Unit Head, done = finished. */
 export function stage(s: Pick<SwapRequest, "status" | "targetUserId" | "peerStatus">): "peer" | "review" | "done" {
   if (s.status !== "pending") return "done";
-  // tukar shift langsung diputuskan Kepala Unit; tahap "peer" hanya untuk pengajuan lama yang masih menunggu rekan
+  // shift swaps are decided directly by the Unit Head; the "peer" stage is only for legacy requests still awaiting a colleague
   if (s.targetUserId != null && s.peerStatus === "pending") return "peer";
   return "review";
 }
 
-/** Ada pengajuan tukar berjalan yang melibatkan user pada tanggal d. */
+/** A pending swap request involves the user on date d. */
 export async function involved(userId: number, day: string, exclude: number | null = null, q: DB = db()): Promise<boolean> {
   const conds = [eq(swapRequests.status, "pending"), or(eq(swapRequests.userId, userId), eq(swapRequests.targetUserId, userId)), or(eq(swapRequests.date, day), eq(swapRequests.targetDate, day))];
   if (exclude != null) conds.push(ne(swapRequests.id, exclude));
@@ -117,7 +117,7 @@ async function checkDates(me: User, d1: string, d2: string): Promise<Assignment>
   return mine;
 }
 
-/** Rekan satu unit yang bisa diajak tukar: punya shift pada d2 (berbeda bila tanggal sama), libur pada d1 (bila beda tanggal). */
+/** Same-unit colleagues available to swap with: have a shift on d2 (different, if same date), off on d1 (if different dates). */
 export async function candidates(me: User, d1: string, d2: string): Promise<[User, Assignment][]> {
   const mine = await checkDates(me, d1, d2);
   const out: [User, Assignment][] = [];
@@ -127,7 +127,7 @@ export async function candidates(me: User, d1: string, d2: string): Promise<[Use
     if (d1 === d2 && theirs.shiftTypeId === mine.shiftTypeId) continue;
     if (d1 !== d2 && (await shiftFor(u.id, d1))) continue;
     if ((await involved(u.id, d2)) || (d1 !== d2 && (await involved(u.id, d1)))) continue;
-    if (await swapConflict(me, u, d1, d2, mine.shiftTypeId, theirs.shiftTypeId)) continue; // rekan sudah absen, izin/sakit, atau shiftnya sudah mulai
+    if (await swapConflict(me, u, d1, d2, mine.shiftTypeId, theirs.shiftTypeId)) continue; // colleague already checked in, on leave/sick leave, or their shift has started
     out.push([u, theirs]);
   }
   return out;
@@ -140,7 +140,7 @@ export async function validate(me: User, targetId: number, d1: string, d2: strin
   return [(await shiftFor(me.id, d1))!, hit[1], hit[0]];
 }
 
-/** Terapkan tukar shift yang disetujui ke jadwal (dicek ulang terhadap jadwal saat ini). */
+/** Apply an approved shift swap to the schedule (re-checked against the current schedule). */
 export async function applySwap(s: SwapRequest, q: DB) {
   const now = new Date();
   const cell = async (uid: number, d: string): Promise<ShiftAssignment | null> =>
@@ -151,7 +151,7 @@ export async function applySwap(s: SwapRequest, q: DB) {
         .where(and(eq(shiftAssignments.userId, uid), eq(shiftAssignments.date, d)))
     )[0] ?? null;
   if (s.targetUserId == null) {
-    // pengajuan lama: ubah shift sendiri
+    // legacy request: change own shift
     const cur = await cell(s.userId, s.date);
     if (!cur) await q.insert(shiftAssignments).values({ userId: s.userId, date: s.date, shiftTypeId: s.toShiftTypeId });
     else await q.update(shiftAssignments).set({ shiftTypeId: s.toShiftTypeId, updatedAt: now }).where(eq(shiftAssignments.id, cur.id));
@@ -162,7 +162,7 @@ export async function applySwap(s: SwapRequest, q: DB) {
   const b = await cell(s.targetUserId, d2);
   if (!a || !b || a.shiftTypeId !== s.fromShiftTypeId || b.shiftTypeId !== s.toShiftTypeId)
     throw new HttpError(409, "Jadwal salah satu karyawan sudah berubah sejak pengajuan dibuat. Tolak pengajuan ini.");
-  // keadaan bisa berubah sejak pengajuan dibuat: tanggal lewat, sudah absen, izin/sakit, shift sudah mulai
+  // state may have changed since the request was made: date passed, already checked in, leave/sick leave, shift started
   if (s.date < today() || d2 < today()) throw new HttpError(409, "Tanggal tukar shift sudah lewat. Tolak pengajuan ini.");
   const people = await q
     .select({ id: users.id, name: users.name })
@@ -181,7 +181,7 @@ export async function applySwap(s: SwapRequest, q: DB) {
   }
 }
 
-/** Ringkas: '12 Okt Pagi ↔ 14 Okt Malam' atau '12 Okt Pagi ↔ Malam'. */
+/** Summary: '12 Okt Pagi ↔ 14 Okt Malam' or '12 Okt Pagi ↔ Malam'. */
 export function summary(s: Pick<SwapRequest, "date" | "targetDate" | "targetUserId">, fromName: string | null, toName: string): string {
   if (s.targetUserId == null) return `${fmtD(s.date)} ${fromName ?? "Libur"} → ${toName}`;
   const d2 = s.targetDate ?? s.date;

@@ -24,7 +24,7 @@ function useInvalidate() {
   };
 }
 
-/** Modal Setujui / Tolak / Dokumen untuk pengajuan Izin & Sakit. */
+/** Approve / Reject / Document modal for leave & sick leave requests. */
 export function LeaveModals({ req, kind, onClose }: { req: LeaveOut | null; kind: ReviewKind | null; onClose: () => void }) {
   if (!req || !kind) return null;
   if (kind === "doc") return <DocModal req={req} onClose={onClose} />;
@@ -141,7 +141,7 @@ function DocModal({ req, onClose }: { req: LeaveOut; onClose: () => void }) {
   );
 }
 
-/** Modal tolak tukar shift (alasan wajib). */
+/** Shift swap reject modal (reason required). */
 export function SwapRejectModal({ swap, onClose }: { swap: SwapOut | null; onClose: () => void }) {
   const toast = useToast();
   const invalidate = useInvalidate();
@@ -199,7 +199,7 @@ export function useApproveSwap() {
 
 export const leaveDuration = (r: LeaveOut) => `${daysBetween(r.start_date, r.end_date)} hari`;
 
-/** Konfirmasi setujui tukar shift (jadwal karyawan langsung diperbarui). */
+/** Shift swap approval confirmation (staff schedules are updated immediately). */
 export function SwapApproveModal({ swap, onClose }: { swap: SwapOut | null; onClose: () => void }) {
   const approve = useApproveSwap();
   if (!swap) return null;
@@ -218,7 +218,7 @@ export function SwapApproveModal({ swap, onClose }: { swap: SwapOut | null; onCl
   );
 }
 
-/** Setujui / tolak banyak pengajuan sekaligus (Kepala Unit). Alasan wajib saat menolak; dipakai untuk semua baris. */
+/** Approve / reject many requests at once (Unit Head). A reason is required to reject; it applies to all rows. */
 export function BulkReviewModal({
   items,
   approve,

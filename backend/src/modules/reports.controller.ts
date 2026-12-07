@@ -1,4 +1,4 @@
-/** Laporan dasbor: kehadiran, pengajuan, jadwal, karyawan + ekspor Excel/PDF (riwayat ekspor di audit_logs). */
+/** Dashboard reports: attendance, requests, schedule, staff + Excel/PDF export (export history in audit_logs). */
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Res } from "@nestjs/common";
@@ -38,11 +38,11 @@ type F = z.output<typeof ReportFilters>;
 
 type Rep = Record<string, unknown> & { label: string; rows: Record<string, unknown>[]; _detail?: unknown[][] };
 
-/** [awal, akhir] inklusif + label ('September 2026' / '6–12 Okt 2026'). */
+/** [start, end] inclusive + label ('September 2026' / '6–12 Okt 2026'). */
 function periodRange(f: F): [string, string, string] {
   if (f.period === "mingguan") {
     const ref = f.week ?? today();
-    const start = addDays(ref, -((weekday(ref) + 6) % 7)); // Senin
+    const start = addDays(ref, -((weekday(ref) + 6) % 7)); // Monday
     const end = addDays(start, 6);
     const [, sm, sd] = start.split("-").map(Number);
     const [ey, em, ed] = end.split("-").map(Number);
@@ -59,7 +59,7 @@ async function scopedStaff(me: User, f: F, activeOnly = true) {
   return f.tipe && ["magang", "outsourcing", "tetap"].includes(f.tipe) ? list.filter((u) => u.employmentType === f.tipe) : list;
 }
 
-// ------------------------------------------------------------ kehadiran
+// ------------------------------------------------------------ attendance
 
 async function attendanceReport(me: User, f: F): Promise<Rep> {
   const [start, end, label] = periodRange(f);
@@ -68,7 +68,7 @@ async function attendanceReport(me: User, f: F): Promise<Rep> {
   const last = minDay(end, nowDay);
   const perUser = [];
   const daily = [];
-  const unitC = new Map<string, [number, number]>(); // hadir, basis
+  const unitC = new Map<string, [number, number]>(); // present, base
   const totals: Record<string, number> = { hadir: 0, telat: 0, izin: 0, sakit: 0, alpa: 0 };
   const detail: unknown[][] = [];
   if (last >= start) {
@@ -124,7 +124,7 @@ async function attendanceReport(me: User, f: F): Promise<Rep> {
   };
 }
 
-// ------------------------------------------------------------ pengajuan
+// ------------------------------------------------------------ requests
 
 async function requestsReport(me: User, f: F): Promise<Rep> {
   const [start, end, label] = periodRange(f);
@@ -244,9 +244,9 @@ async function requestsReport(me: User, f: F): Promise<Rep> {
   };
 }
 
-// ------------------------------------------------------------ jadwal
+// ------------------------------------------------------------ schedule
 
-/** Distribusi shift per karyawan + status terbit jadwal per unit (tepat waktu terhadap batas). */
+/** Shift distribution per staff member + schedule published status per unit (on time vs. the deadline). */
 async function scheduleReport(me: User, f: F): Promise<Rep> {
   const [start, end, label] = periodRange(f);
   const list = await scopedStaff(me, f);
@@ -319,7 +319,7 @@ async function scheduleReport(me: User, f: F): Promise<Rep> {
   };
 }
 
-// ------------------------------------------------------------ karyawan
+// ------------------------------------------------------------ staff
 
 async function staffReport(me: User, f: F): Promise<Rep> {
   const list = await scopedStaff(me, f, false);
@@ -364,7 +364,7 @@ async function staffReport(me: User, f: F): Promise<Rep> {
 
 const build = (me: User, f: F) => ({ hadir: attendanceReport, req: requestsReport, jadwal: scheduleReport, kr: staffReport })[f.tab](me, f);
 
-// ------------------------------------------------------------ ekspor
+// ------------------------------------------------------------ export
 
 function tableRows(rep: Rep, tab: string): (string | number)[][] {
   const R = rep.rows as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -410,7 +410,7 @@ const stamp = () => {
   return `Dibuat ${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${localHm(now)} WIB · ${settings.ORG_NAME}`;
 };
 
-/** Excel laporan: judul, cap waktu, ringkasan opsional (`notes`), tabel. Dipakai laporan admin & rekap karyawan. */
+/** Report Excel: title, timestamp, optional summary (`notes`), table. Used by admin reports & staff recaps. */
 export async function writeXlsx(title: string, header: string[], rows: (string | number)[][], detail: unknown[][] | null, notes: string[] = []): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Laporan", { views: [{ state: "frozen", ySplit: 4 + notes.length }] });
@@ -429,7 +429,7 @@ export async function writeXlsx(title: string, header: string[], rows: (string |
   return toBuffer(wb);
 }
 
-/** PDF laporan (A4 mendatar): judul, cap waktu, ringkasan opsional (`notes`), tabel. */
+/** Report PDF (A4 landscape): title, timestamp, optional summary (`notes`), table. */
 export function writePdf(title: string, header: string[], rows: (string | number)[][], notes: string[] = []): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", layout: "landscape", margin: 34 });
@@ -477,7 +477,7 @@ export function writePdf(title: string, header: string[], rows: (string | number
 
 async function visibleExports(me: User) {
   const rows = await db().select().from(auditLogs).where(eq(auditLogs.action, "report_export")).orderBy(desc(auditLogs.createdAt)).limit(20);
-  // Kepala Unit hanya melihat ekspor miliknya sendiri
+  // Unit Head only sees their own exports
   return scopeUnits(me) === null ? rows : rows.filter((l) => l.actorId === me.id);
 }
 
@@ -493,7 +493,7 @@ async function exportOut(lg: typeof auditLogs.$inferSelect) {
   return { id: lg.id, name: d.name ?? "", meta: d.meta ?? "", by: by?.name ?? null, at: lg.createdAt, ready };
 }
 
-@ApiTags("Admin · Laporan")
+@ApiTags("Admin · Reports")
 @Controller("admin/reports")
 @Roles("monitor")
 export class ReportsController {

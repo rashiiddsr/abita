@@ -12,7 +12,7 @@ import { cx } from "./ui";
 
 type Item = { key: string; group: string; title: string; sub?: string; href: string; unit?: string; icon: ReactNode; badge?: { label: string; bg: string; fg: string } };
 
-// Hanya halaman & bagian pengaturan yang boleh dibuka peran ini (lib/access.ts)
+// Only pages & settings sections this role may open (lib/access.ts)
 const PAGES: { title: string; href: string; menu: MenuKey; words?: string }[] = [
   { title: "Dashboard", href: "/dashboard", menu: "dashboard", words: "beranda ringkasan" },
   { title: "Absensi", href: "/attendance", menu: "absensi", words: "kehadiran check in" },
@@ -36,8 +36,8 @@ const SETTINGS: { title: string; sec: SettingsSection; words?: string }[] = [
 const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
 
 /**
- * Pencarian global di navbar: karyawan, pengajuan, unit, dan halaman. Ctrl/⌘ + K untuk fokus.
- * Di layar kecil tampil sebagai tombol ikon yang membuka panel pencarian penuh.
+ * Global search in the navbar: staff, requests, units, and pages. Ctrl/⌘ + K to focus.
+ * On small screens shown as an icon button that opens a full search panel.
  */
 export function GlobalSearch() {
   const s = useSession();
@@ -50,7 +50,7 @@ export function GlobalSearch() {
   const mobileRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
 
-  // data dimuat saat pencarian pertama kali dibuka (lalu memakai cache kueri yang sama dengan halaman lain)
+  // data loads when search is first opened (then reuses the same query cache as other pages)
   const [armed, setArmed] = useState(false);
   const staff = useQuery({ queryKey: ["users", "staff"], queryFn: () => api<User[]>("/api/v1/admin/users", { query: { role: "staff" } }), enabled: armed });
   const leaves = useQuery({ queryKey: ["leaves", "all"], queryFn: () => api<LeaveOut[]>("/api/v1/admin/leaves"), enabled: armed && s.can.monitor });
@@ -115,7 +115,7 @@ export function GlobalSearch() {
         });
       }
       if (s.can.unitFilter) {
-        // memilih unit = mengganti filter unit global, lalu membuka halaman pemantauan
+        // picking a unit = changing the global unit filter, then opening the monitoring page
         const href = s.can.menus.has("absensi") ? "/attendance" : "/staff";
         for (const u of s.units.filter((u) => has(u.name, u.head_name)).slice(0, 4)) {
           out.push({ key: `n${u.id}`, group: "Unit", title: u.name, sub: `${u.staff_count} karyawan · ${u.head_name ?? "—"}`, href, unit: u.name, icon: <Building2 size={16} /> });
@@ -210,7 +210,7 @@ export function GlobalSearch() {
         <Search size={19} />
       </button>
       {mobile && (
-        // layar sempit: pencarian sebagai modal di atas halaman
+        // narrow screens: search as a modal over the page
         <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Pencarian global">
           <div className="absolute inset-0 bg-[rgba(13,23,38,.42)]" onClick={() => setMobile(false)} />
           <div className="animate-rise relative mx-4 mt-16 overflow-hidden rounded-xl bg-card shadow-card">

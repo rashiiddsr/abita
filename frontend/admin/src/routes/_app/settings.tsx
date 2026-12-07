@@ -19,7 +19,7 @@ import type { AppSettings, Holiday, HolidayKind, KuNotifPrefs, Office, ScheduleP
 
 export const Route = createFileRoute("/_app/settings")({ component: PengaturanPage });
 
-// Admin SDM: lokasi, jam shift (+ aturan absen), pola global, hari libur, kontak bantuan, SMTP · Kepala Unit: pola unit, notifikasi (lib/access.ts)
+// HR Admin: location, shift hours (+ attendance rules), global patterns, holidays, help contact, SMTP · Unit Head: unit patterns, notifications (lib/access.ts)
 type Sec = SettingsSection;
 const SECS: { k: Sec; l: string; i: typeof MapPin }[] = [
   { k: "lokasi", l: "Lokasi presensi", i: MapPin },
@@ -31,7 +31,7 @@ const SECS: { k: Sec; l: string; i: typeof MapPin }[] = [
   { k: "notif", l: "Notifikasi", i: Bell },
 ];
 const RADIUS_MAX = 1000;
-/** Titik awal saat lokasi presensi belum pernah disimpan (Batam); geser lewat "Pakai lokasi saya" atau isi koordinat. */
+/** Starting point when no attendance location has been saved yet (Batam); move it via "Pakai lokasi saya" or by entering coordinates. */
 const DEFAULT_POINT = { lat: 1.1301, lng: 104.0529 };
 
 function PengaturanPage() {
@@ -42,7 +42,7 @@ function PengaturanPage() {
   );
 }
 
-// ?sec=smtp dsb. (dari menu akun & pencarian global) membuka bagian yang dituju
+// ?sec=smtp etc. (from the account menu & global search) opens the target section
 function SettingsFromUrl() {
   const sp = useSearchParams();
   const sec = sp.get("sec");
@@ -115,7 +115,7 @@ function Row({ title, children, first }: { title: string; children?: ReactNode; 
   );
 }
 
-/** Tombol simpan tetap di bawah tiap bagian pengaturan (aktif bila ada perubahan). */
+/** Save button fixed below each settings section (enabled when there are changes). */
 function SaveBar({ dirty, saving, onSave }: { dirty: boolean; saving: boolean; onSave: () => void }) {
   return (
     <div className="flex justify-end">
@@ -126,9 +126,9 @@ function SaveBar({ dirty, saving, onSave }: { dirty: boolean; saving: boolean; o
   );
 }
 
-// ------------------------------------------------------------------ lokasi
+// ------------------------------------------------------------------ location
 
-/** Lebar elemen (callback ref: elemen baru muncul setelah data dimuat). */
+/** Element width (callback ref: the element only appears after data loads). */
 function useWidth() {
   const [w, setW] = useState(0);
   const ro = useRef<ResizeObserver | null>(null);
@@ -144,14 +144,14 @@ function useWidth() {
 function LocationSection() {
   const qc = useQueryClient();
   const toast = useToast();
-  // 404 = belum ada lokasi (database baru): tampilkan formulir dengan titik awal, bukan memuat terus
+  // 404 = no location yet (fresh database): show the form with the starting point instead of loading forever
   const office = useQuery({
     queryKey: ["office"],
     queryFn: () => api<Office>("/api/v1/admin/office"),
     retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 2,
   });
   const missing = office.error instanceof ApiError && office.error.status === 404;
-  // form = data server sampai ada perubahan lokal
+  // form = server data until there are local changes
   const [edits, setF] = useState<{ name: string; address: string; lat: string; lng: string; radius: number } | null>(null);
   const o = office.data;
   const f =
@@ -181,7 +181,7 @@ function LocationSection() {
   const dirty =
     !o ||
     f.name !== o.name || f.address !== (o.address ?? "") || lat.toFixed(6) !== o.lat.toFixed(6) || lng.toFixed(6) !== o.lng.toFixed(6) || f.radius !== Math.round(o.radius_m);
-  // zoom peta mengikuti radius agar lingkaran tetap terlihat utuh
+  // map zoom follows the radius so the whole circle stays visible
   const zoom = f.radius > 600 ? 14 : f.radius > 250 ? 15 : 16;
   function useMine() {
     if (!navigator.geolocation) return toast("Browser tidak mendukung lokasi");
@@ -256,7 +256,7 @@ function ShiftSection() {
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => api<AppSettings>("/api/v1/admin/settings") });
   const [form, setForm] = useState<{ t: ShiftType | null } | null>(null);
   const [del, setDel] = useState<ShiftType | null>(null);
-  // aturan absen: toleransi terlambat + jendela check in / check out (menit); null = belum diubah
+  // attendance rules: late tolerance + check-in / check-out windows (minutes); null = unchanged
   const [rules, setRules] = useState<Partial<Record<RuleKey, number>>>({});
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["shift-types"] });
@@ -443,7 +443,7 @@ function ShiftForm({ t, used, onClose, onSaved }: { t: ShiftType | null; used: (
   );
 }
 
-// ------------------------------------------------------------------ aturan
+// ------------------------------------------------------------------ rules
 
 function HelpdeskSection() {
   const qc = useQueryClient();
@@ -462,7 +462,7 @@ function HelpdeskSection() {
     onError: (e) => toast(errMsg(e)),
   });
   if (!f || !settings.data) return <Skel className="h-48 rounded-xl" />;
-  // disimpan sebagai 62812…; di form hanya digit setelah +62
+  // stored as 62812…; the form holds only the digits after +62
   const wa = f.helpdesk_whatsapp.replace(/\D/g, "").replace(/^62/, "").replace(/^0/, "");
   const dirty = JSON.stringify(f) !== JSON.stringify(settings.data);
   function submit() {
@@ -487,7 +487,7 @@ function HelpdeskSection() {
   );
 }
 
-// ------------------------------------------------------------------ pola jadwal (master schedule)
+// ------------------------------------------------------------------ schedule patterns (master schedule)
 
 function PatternSection() {
   const qc = useQueryClient();
@@ -585,7 +585,7 @@ function PatternForm({ p, types, onClose, onSaved }: { p: SchedulePattern | null
   const s = useSession();
   const [name, setName] = useState(p?.name ?? "");
   const [seq, setSeq] = useState<(number | null)[]>(p?.sequence ?? [types[0]?.id ?? null]);
-  // Kepala Unit beberapa unit: pola baru milik unit yang dipilih (default unit aktif di sidebar)
+  // multi-unit Unit Head: a new pattern belongs to the selected unit (defaults to the active sidebar unit)
   const pickUnit = !p && s.isHead && s.headUnits.length > 1;
   const [unit, setUnit] = useState(s.ownUnit ?? s.headUnits[0] ?? "");
   const [err, setErr] = useState<string | null>(null);
@@ -631,7 +631,7 @@ function PatternForm({ p, types, onClose, onSaved }: { p: SchedulePattern | null
   );
 }
 
-// ------------------------------------------------------------------ hari libur nasional
+// ------------------------------------------------------------------ national holidays
 
 const HOLIDAY_KINDS: { value: HolidayKind; label: string }[] = [
   { value: "nasional", label: "Libur nasional" },
@@ -779,7 +779,7 @@ function HolidayForm({ h, year, onClose }: { h: Holiday | null; year: number; on
   );
 }
 
-// ------------------------------------------------------------------ notifikasi (Kepala Unit)
+// ------------------------------------------------------------------ notifications (Unit Head)
 
 const NOTIFS: [keyof KuNotifPrefs, string][] = [
   ["leave", "Pengajuan izin & sakit"],
@@ -895,7 +895,7 @@ function SmtpSection() {
             value={f.encryption}
             onChange={(v) => {
               const enc = v as SmtpConfig["encryption"];
-              // port bawaan mengikuti enkripsi bila port belum diubah dari bawaan
+              // the default port follows the encryption unless the port was changed from the default
               const port = ["587", "465", "25"].includes(f.port) ? (enc === "ssl" ? "465" : enc === "tls" ? "587" : "25") : f.port;
               upd({ encryption: enc, port });
             }}

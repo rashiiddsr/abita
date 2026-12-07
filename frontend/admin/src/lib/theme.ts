@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { THEME_KEY as KEY } from "./theme-boot";
 
-// Tema dasbor: "system" mengikuti OS; "light"/"dark" dipaksa lewat atribut data-theme di <html>.
+// Dashboard theme: "system" follows the OS; "light"/"dark" are forced via the data-theme attribute on <html>.
 export type ThemePref = "system" | "light" | "dark";
 const EVENT = "presensi-theme";
 

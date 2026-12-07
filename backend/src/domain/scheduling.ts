@@ -1,12 +1,12 @@
 /**
- * Penjadwalan ala "Scheduler": pola jadwal, penerapan dengan tanggal efektif, tanggal terkunci, hari libur.
- * - Tanggal terkunci: sudah ada absensi atau izin/sakit disetujui -> tidak diubah (dilewati).
- * - Shift yang sudah mulai: hari ini, shift yang jam mulainya sudah lewat tidak boleh diganti, dihapus, atau
- *   dipasang mendadak (mis. pukul 09:00 tidak bisa memasang shift Pagi 07:00; shift Siang masih bisa) -> dilewati.
- * - Penerapan pola tanpa akhir: tanggal mulai harus setelah tanggal efektif terakhir; pola lama berakhir sehari sebelumnya.
- * - Rentang bertanggal akhir (fillRange): hanya tanggal itu yang diisi, pola yang berjalan tidak berubah
- *   (mis. mengisi hari yang terlewat).
- *   Tanpa tanggal akhir = berulang terus; shift dibuat bertahap (`extend`) saat jadwal dibuka.
+ * "Scheduler"-style scheduling: schedule patterns, application with an effective date, locked dates, holidays.
+ * - Locked dates: already have attendance or approved leave/sick leave -> not changed (skipped).
+ * - Shifts already started: today, a shift whose start time has passed may not be replaced, deleted, or
+ *   assigned last-minute (e.g. at 09:00 a Pagi 07:00 shift can't be assigned; a Siang shift still can) -> skipped.
+ * - Applying an open-ended pattern: the start date must be after the last effective date; the old pattern ends the day before.
+ * - Range with an end date (fillRange): only those dates are filled, the running pattern is unchanged
+ *   (e.g. filling missed days).
+ *   No end date = repeats forever; shifts are created incrementally (`extend`) when the schedule is opened.
  */
 import { and, desc, eq, gt, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { HttpError } from "../core/http";
@@ -23,7 +23,7 @@ export async function holidays(start: string, end: string, q: DB = db()): Promis
   return new Map(rows.map((h) => [h.date, h.name]));
 }
 
-/** "uid|tanggal" yang sudah punya absensi atau izin/sakit disetujui. */
+/** "uid|date" pairs that already have attendance or approved leave/sick leave. */
 export async function protectedDates(userIds: number[], start: string, end: string, q: DB = db()): Promise<Set<string>> {
   const out = new Set<string>();
   if (!userIds.length) return out;
@@ -40,7 +40,7 @@ export async function protectedDates(userIds: number[], start: string, end: stri
   return out;
 }
 
-/** Atur satu sel jadwal. true bila berubah. */
+/** Set one schedule cell. true if changed. */
 export async function setCell(userId: number, day: string, shiftTypeId: number | null, q: DB = db()): Promise<boolean> {
   const [cur] = await q.select().from(shiftAssignments).where(and(eq(shiftAssignments.userId, userId), eq(shiftAssignments.date, day)));
   if (shiftTypeId === null) {
@@ -55,8 +55,8 @@ export async function setCell(userId: number, day: string, shiftTypeId: number |
 }
 
 /**
- * Hari ini: true bila shift yang ada sekarang atau shift baru (newTypeId) jam mulainya sudah lewat -> sel tidak boleh diubah.
- * Tanggal lain: false (tanggal lewat ditolak di tempat lain).
+ * Today: true if the current shift or the new shift (newTypeId) has already started -> the cell may not be changed.
+ * Other dates: false (past dates are rejected elsewhere).
  */
 export async function runningLock(userId: number, day: string, newTypeId: number | null, now: Date = new Date(), q: DB = db()): Promise<boolean> {
   if (day !== today()) return false;
@@ -66,14 +66,14 @@ export async function runningLock(userId: number, day: string, newTypeId: number
     .from(shiftAssignments)
     .innerJoin(shiftTypes, eq(shiftTypes.id, shiftAssignments.shiftTypeId))
     .where(and(eq(shiftAssignments.userId, userId), eq(shiftAssignments.date, day)));
-  if (cur && cur.id === newTypeId) return false; // tidak berubah
+  if (cur && cur.id === newTypeId) return false; // unchanged
   if (cur && started(cur)) return true;
   if (newTypeId === null) return false;
   const [t] = await q.select().from(shiftTypes).where(eq(shiftTypes.id, newTypeId));
   return !!t && started(t);
 }
 
-/** Buat shift dari pola sampai `until` (mulai setelah filled_until). [diubah, dilewati]. */
+/** Create shifts from the pattern up to `until` (starting after filled_until). [changed, skipped]. */
 export async function materialize(up: UserPattern, until: string, locked?: Set<string>, q: DB = db()): Promise<[number, number]> {
   const seq = up.sequence?.length ? up.sequence : [null];
   const t = today();
@@ -92,7 +92,7 @@ export async function materialize(up: UserPattern, until: string, locked?: Set<s
     const n = seq.length;
     const sid = hol.has(d) ? null : seq[((diffDays(d, up.startDate) % n) + n) % n];
     if (await runningLock(up.userId, d, sid ?? null, undefined, q)) {
-      skipped++; // shift hari ini yang sudah mulai
+      skipped++; // today's shift already started
       continue;
     }
     if (await setCell(up.userId, d, sid ?? null, q)) changed++;
@@ -102,7 +102,7 @@ export async function materialize(up: UserPattern, until: string, locked?: Set<s
   return [changed, skipped];
 }
 
-/** Perpanjang pola yang masih berjalan sampai `until` (dipanggil saat jadwal dibuka). */
+/** Extend still-running patterns up to `until` (called when the schedule is opened). */
 export async function extend(userIds: number[], until: string, q: DB = db()) {
   if (!userIds.length) return;
   const rows = await q
@@ -114,7 +114,7 @@ export async function extend(userIds: number[], until: string, q: DB = db()) {
   }
 }
 
-/** Pola yang berlaku pada tanggal `on`, atau pola terdekat yang akan berlaku. */
+/** Pattern in effect on date `on`, or the nearest upcoming pattern. */
 export async function currentPattern(userId: number, on: string, q: DB = db()): Promise<UserPattern | null> {
   const rows = await q.select().from(userPatterns).where(eq(userPatterns.userId, userId)).orderBy(desc(userPatterns.startDate));
   for (const up of rows) if (up.startDate <= on && (!up.endDate || up.endDate >= on)) return up;
@@ -123,8 +123,8 @@ export async function currentPattern(userId: number, on: string, q: DB = db()): 
 }
 
 /**
- * Isi rentang `start`–`end` dengan urutan shift (diulang dari `start`) tanpa mengubah pola yang berjalan.
- * Pola yang belum dibuat sampai `end` diperpanjang dulu agar isian ini tidak tertimpa nanti. [diubah, dilewati].
+ * Fill the range `start`–`end` with the shift sequence (repeated from `start`) without changing the running pattern.
+ * Patterns not yet materialized up to `end` are extended first so this fill isn't overwritten later. [changed, skipped].
  */
 export async function fillRange(users: User[], sequence: (number | null)[], start: string, end: string, skipHolidays: boolean, q: DB): Promise<[number, number]> {
   if (start < today()) throw new HttpError(422, "Tanggal mulai tidak boleh sebelum hari ini.");
@@ -148,7 +148,7 @@ export async function fillRange(users: User[], sequence: (number | null)[], star
       }
       const sid = hol.has(d) ? null : sequence[diffDays(d, start) % n];
       if (await runningLock(u.id, d, sid ?? null, undefined, q)) {
-        skipped++; // shift hari ini yang sudah mulai
+        skipped++; // today's shift already started
         continue;
       }
       if (await setCell(u.id, d, sid ?? null, q)) changed++;
@@ -156,7 +156,7 @@ export async function fillRange(users: User[], sequence: (number | null)[], star
   return [changed, skipped];
 }
 
-/** Terapkan pola ke karyawan mulai `start`. Pola lama berakhir sehari sebelumnya; jadwal lama sejak `start` diganti. */
+/** Apply a pattern to staff from `start`. The old pattern ends the day before; the old schedule from `start` is replaced. */
 export async function assign(
   users: User[],
   name: string,
@@ -183,7 +183,7 @@ export async function assign(
       422,
       `Jadwal tanpa akhir harus mulai setelah tanggal efektif terakhir: ${late.join(", ")}. Untuk mengisi tanggal sebelumnya, pilih Berulang › Sampai tanggal.`,
     );
-  // cakupan awal: sampai akhir bulan depan (atau tanggal akhir); sisanya diperpanjang saat dibuka
+  // initial coverage: until the end of next month (or the end date); the rest is extended when opened
   let until = lastDayOfMonth(nextMonth(start));
   if (end !== null) until = minDay(until, end);
   const locked = await protectedDates(
@@ -200,7 +200,7 @@ export async function assign(
         const oldUntil = prev.filledUntil;
         const set: Partial<UserPattern> = { endDate: addDays(start, -1) };
         if (oldUntil && oldUntil >= start) {
-          // hapus sisa shift pola lama setelah cakupan pola baru
+          // delete the old pattern's remaining shifts beyond the new pattern's coverage
           for (let d = start; d <= oldUntil; d = addDays(d, 1)) if (!locked.has(`${u.id}|${d}`) && d > until) await setCell(u.id, d, null, q);
           set.filledUntil = addDays(start, -1);
         }

@@ -1,4 +1,4 @@
-/** Utilitas Excel (exceljs). Teks dari pengguna selalu disimpan sebagai string (exceljs tidak menjadikannya rumus). */
+/** Excel utilities (exceljs). User text is always stored as a string (exceljs never turns it into a formula). */
 import ExcelJS from "exceljs";
 import { HttpError } from "./http";
 
@@ -18,7 +18,7 @@ export async function readWorkbook(buf: Buffer): Promise<ExcelJS.Workbook> {
   return wb;
 }
 
-/** Nilai sel sebagai teks/angka sederhana (rich text, hyperlink, hasil rumus diratakan). */
+/** Cell value as plain text/number (rich text, hyperlinks, formula results flattened). */
 export function cellValue(v: ExcelJS.CellValue): string | number | null {
   if (v === null || v === undefined) return null;
   if (typeof v === "number" || typeof v === "string") return v;
@@ -32,7 +32,7 @@ export function cellValue(v: ExcelJS.CellValue): string | number | null {
   return String(v);
 }
 
-/** Baris lembar kerja sebagai array nilai (indeks 0 = kolom A), maksimal `limit` baris. */
+/** Worksheet rows as value arrays (index 0 = column A), at most `limit` rows. */
 export function sheetRows(ws: ExcelJS.Worksheet, limit = MAX_ROWS + 4): (string | number | null)[][] {
   const out: (string | number | null)[][] = [];
   for (let r = 1; r <= Math.min(ws.rowCount, limit); r++) {

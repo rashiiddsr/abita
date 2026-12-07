@@ -24,12 +24,12 @@ export const Route = createFileRoute("/_app/requests/")({
 const PER_PAGE = 20;
 type Tab = "pending" | "approved" | "rejected" | "all";
 type Kind = "izin" | "sakit" | "tukar";
-// kolom centang + Aksi (⋮ setujui/tolak) hanya untuk Kepala Unit; Admin SDM membuka detail lewat klik baris
+// checkbox column + Aksi (⋮ approve/reject) only for Unit Heads; HR Admin opens details by clicking a row
 const COLS_REVIEW = "grid-cols-[20px_minmax(0,1.8fr)_minmax(0,1.4fr)_120px_minmax(0,1.3fr)_120px_48px]";
 const COLS_VIEW = "grid-cols-[minmax(0,1.8fr)_minmax(0,1.4fr)_120px_minmax(0,1.3fr)_120px]";
 const SWAP_TONE = { label: "Tukar shift", bg: "#FFF3D9", fg: "#8A5600" };
 
-/** Satu baris daftar: Izin/Sakit (leave) atau Tukar shift (swap). */
+/** One list row: leave/sick leave (leave) or shift swap (swap). */
 type Row = {
   key: string;
   kind: Kind;
@@ -53,7 +53,7 @@ function PengajuanPage() {
   const today = useMounted(() => todayWib());
   const [tab, setTab] = useState<Tab>("pending");
   const [picked, setRange] = useState<DateRange | null>(null);
-  // default "Semua": sejak pengajuan pertama s.d. hari ini
+  // default "Semua" (all): from the first request through today
   const range: DateRange | null = picked ?? (today ? { from: null, to: today } : null);
   const [q, setQ] = useState("");
   const [jenis, setJenis] = useState("all");
@@ -68,7 +68,7 @@ function PengajuanPage() {
     approve: boolean;
   } | null>(null);
 
-  // pilih banyak: hanya pengajuan menunggu yang boleh diputuskan akun ini (kunci baris "l12" / "s7")
+  // multi-select: only pending requests this account may decide (row keys "l12" / "s7")
   const [sel, setSel] = useState<string[]>([]);
   const [bulk, setBulk] = useState<boolean | null>(null);
   const [bulkResult, setBulkResult] = useState<BulkActionResult | null>(null);
@@ -142,7 +142,7 @@ function PengajuanPage() {
   const shown = sorted.slice(cur * PER_PAGE, (cur + 1) * PER_PAGE);
   const loading = leaves.isLoading || swaps.isLoading;
   const pickable = rows.filter((r) => r.canReview && r.status === "pending").map((r) => r.key);
-  // pilihan yang sudah tidak bisa diputuskan (diproses orang lain / tersaring) otomatis gugur
+  // selections that can no longer be decided (handled by someone else / filtered out) are dropped automatically
   const chosen = sel.filter((x) => pickable.includes(x));
   const allOn = pickable.length > 0 && pickable.every((x) => chosen.includes(x));
   const pick = (key: string) => setSel((cur) => (cur.includes(key) ? cur.filter((x) => x !== key) : [...cur.filter((x) => pickable.includes(x)), key]));
@@ -154,7 +154,7 @@ function PengajuanPage() {
 
   return (
     <Page>
-      {/* kiri: status · kanan: preset & rentang tanggal */}
+      {/* left: status · right: presets & date range */}
       <PageHeader
         left={
           <PillTabs

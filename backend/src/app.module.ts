@@ -2,7 +2,7 @@ import { Module } from "@nestjs/common";
 import { ScheduleModule } from "@nestjs/schedule";
 import { FEATURE_MODULES } from "./modules";
 
-// API saja: halaman /admin & /staff disajikan aplikasi frontend (folder frontend), yang meneruskan /api ke sini.
-// ScheduleModule: tugas terjadwal (@Cron), mis. antrean kata sandi baru (lupa kata sandi).
+// API only: the /admin & /staff pages are served by the frontend app (frontend folder), which proxies /api here.
+// ScheduleModule: scheduled jobs (@Cron), e.g. the new-password queue (forgot password).
 @Module({ imports: [ScheduleModule.forRoot(), ...FEATURE_MODULES] })
 export class AppModule {}

@@ -1,6 +1,6 @@
 /**
- * Navigasi di atas TanStack Router dengan path biasa ("/dashboard", "/shift"), relatif terhadap basepath /staff.
- * nav(-1) = kembali di riwayat browser.
+ * Navigation on top of TanStack Router with plain paths ("/dashboard", "/shift"), relative to the /staff basepath.
+ * nav(-1) = go back in browser history.
  */
 import { Link as RouterLink, Navigate as RouterNavigate, useNavigate as useRouterNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useCallback, type AnchorHTMLAttributes, type ReactNode } from "react";
@@ -27,14 +27,14 @@ export function useNavigate() {
   );
 }
 
-/** Lokasi saat ini; pathname tanpa basepath (mis. "/change-password"). */
+/** Current location; pathname without the basepath (e.g. "/change-password"). */
 export const useLocation = () => useRouterState({ select: (s) => s.location });
 
 export const Navigate = ({ to, replace }: { to: string; replace?: boolean }) => <RouterNavigate to={to as never} replace={replace} />;
 
 export const Link = ({ to, ...props }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & { to: string }) => <RouterLink to={to as never} {...props} />;
 
-/** Tautan bar navigasi: aktif bila path sama (end) atau di bawahnya. */
+/** Nav bar link: active when the path matches (end) or is nested under it. */
 export function NavLink({
   to,
   end,

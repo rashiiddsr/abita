@@ -1,18 +1,18 @@
 /**
- * Warna jam absen terhadap jadwal shift (selisih menit; negatif = lebih awal):
- * - Masuk: lebih awal = hijau · tepat di jam mulai = biasa · terlambat = kuning → merah (merah penuh 60 menit).
- * - Pulang: kebalikannya — pulang lebih awal = kuning → merah (merah penuh 60 menit lebih awal) · tepat = biasa ·
- *   pulang ≥ 30 menit lebih lambat = hijau.
- * Sama persis di admin/ dan staff/ (src/lib/time-tone.ts).
+ * Attendance time color relative to the shift schedule (difference in minutes; negative = early):
+ * - Check-in: early = green · exactly at start = normal · late = yellow → red (full red at 60 minutes).
+ * - Check-out: the reverse — leaving early = yellow → red (full red at 60 minutes early) · on time = normal ·
+ *   leaving ≥ 30 minutes late = green.
+ * Identical in admin/ and staff/ (src/lib/time-tone.ts).
  */
 const FULL_RED_MIN = 60;
 const LATER_GREEN_MIN = 30;
 const YELLOW = "#C99400";
 
-/** kuning (sedikit) → merah (FULL_RED_MIN menit atau lebih) */
+/** yellow (slightly) → red (FULL_RED_MIN minutes or more) */
 const scale = (min: number) => `color-mix(in srgb, var(--color-bad) ${Math.round(Math.min(1, Math.max(0, min) / FULL_RED_MIN) * 100)}%, ${YELLOW})`;
 
-/** Warna jam masuk; undefined = warna teks biasa. */
+/** Check-in time color; undefined = normal text color. */
 export function inTimeColor(diff: number | null | undefined): string | undefined {
   if (diff == null) return undefined;
   if (diff < 0) return "var(--color-ok)";
@@ -20,7 +20,7 @@ export function inTimeColor(diff: number | null | undefined): string | undefined
   return scale(diff);
 }
 
-/** Warna jam pulang; undefined = warna teks biasa. */
+/** Check-out time color; undefined = normal text color. */
 export function outTimeColor(diff: number | null | undefined): string | undefined {
   if (diff == null) return undefined;
   if (diff < 0) return scale(-diff);
@@ -28,7 +28,7 @@ export function outTimeColor(diff: number | null | undefined): string | undefine
   return undefined;
 }
 
-/** "+12 mnt" / "−5 mnt" untuk keterangan kecil di samping jam (null bila tepat 0 / tidak ada). */
+/** "+12 mnt" / "−5 mnt" for the small note next to the time (null when exactly 0 / missing). */
 export function diffLabel(diff: number | null | undefined): string | null {
   if (diff == null || diff === 0) return null;
   const a = Math.abs(diff);
@@ -36,7 +36,7 @@ export function diffLabel(diff: number | null | undefined): string | null {
   return `${diff > 0 ? "+" : "−"}${v}`;
 }
 
-/** Selisih menit dari waktu ISO terhadap jadwal (tanggal kerja + jam; shift lewat tengah malam: jam selesai = hari berikutnya). */
+/** Minutes between an ISO time and the schedule (work date + time; overnight shift: end time = next day). */
 export function diffFromShift(atIso: string | null | undefined, date: string, startTime: string, endTime: string, edge: "start" | "end"): number | null {
   if (!atIso) return null;
   const hm = (t: string) => t.slice(0, 5);

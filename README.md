@@ -311,6 +311,7 @@ Never commit `.env` files, `backend/storage/`, or database dumps: they contain s
 | [`backend/DEPLOY-CPANEL.md`](backend/DEPLOY-CPANEL.md) | API hosting on cPanel |
 | [`frontend/DEPLOY-CPANEL.md`](frontend/DEPLOY-CPANEL.md) | Frontend hosting on cPanel |
 | `http://<api>/api/docs` | Interactive API reference (Swagger) |
+| [`docs/manual/`](docs/manual/README.md) | User & technical manual PDFs (Indonesian and English), opened from the dashboard's help button |
 
 ---
 

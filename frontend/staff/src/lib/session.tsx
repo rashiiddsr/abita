@@ -1,4 +1,4 @@
-/** Sesi karyawan: data akun (/me), konfigurasi publik, tema, sinkron real-time, keluar. */
+/** Staff session: account data (/me), public config, theme, real-time sync, logout. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, fileUrl } from "./api";
@@ -10,12 +10,12 @@ export const useConfig = () => useQuery({ queryKey: ["config"], queryFn: () => a
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/me"), staleTime: 15_000, retry: false });
 
 export async function logout() {
-  await disablePush().catch(() => undefined); // perangkat bersama: push akun ini berhenti
+  await disablePush().catch(() => undefined); // shared device: stop push for this account
   await api("/auth/logout", { method: "POST" }).catch(() => undefined);
   window.location.replace("/staff/login");
 }
 
-// ------------------------------------------------------------------ tema
+// ------------------------------------------------------------------ theme
 
 export type ThemeMode = "system" | "light" | "dark";
 const THEME_KEY = "abita.theme";
@@ -47,7 +47,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem(THEME_KEY, m);
     } catch {
-      /* mode privat */
+      /* private mode */
     }
     setMode(m);
   };
@@ -57,7 +57,7 @@ export const useTheme = () => useContext(ThemeCtx);
 
 // ------------------------------------------------------------------ real-time
 
-/** Topik event server -> query yang dimuat ulang (jadwal dari Kepala Unit, keputusan pengajuan, notifikasi). */
+/** Server event topic -> queries to refetch (schedules from the Unit Head, request decisions, notifications). */
 const KEYS: Record<string, string[]> = {
   schedule: ["shifts", "upcoming", "me"],
   settings: ["config", "shifts", "me"],
@@ -70,8 +70,8 @@ const KEYS: Record<string, string[]> = {
 };
 
 /**
- * Perubahan dari Admin SDM / Kepala Unit langsung tampil tanpa muat ulang. Saat tersambung ulang, event yang terlewat
- * dikirim ulang berdasarkan id terakhir; seluruh data hanya dimuat ulang bila server mengirim `reset`.
+ * Changes by the HR Admin / Unit Head show up immediately without reloading. On reconnect, missed events are
+ * resent based on the last id; all data is refetched only when the server sends `reset`.
  */
 export function useRealtime(enabled: boolean) {
   const qc = useQueryClient();
@@ -90,7 +90,7 @@ export function useRealtime(enabled: boolean) {
         delay = 5000;
       });
       es.addEventListener("reset", () => void qc.invalidateQueries());
-      // galat dari server (mis. 502 saat API dimulai ulang) menghentikan EventSource: sambung ulang dengan jeda bertambah
+      // a server error (e.g. 502 while the API restarts) stops the EventSource: reconnect with increasing backoff
       es.onerror = () => {
         if (es?.readyState !== EventSource.CLOSED) return;
         es = null;
@@ -108,11 +108,11 @@ export function useRealtime(enabled: boolean) {
             pending.clear();
           }, 300);
         } catch {
-          /* abaikan */
+          /* ignore */
         }
       };
     };
-    // aplikasi di latar belakang: putuskan (hemat baterai); kembali: sambung & segarkan
+    // app in the background: disconnect (saves battery); back again: reconnect & refresh
     const onVis = () => {
       if (document.visibilityState === "visible") {
         if (!es) open();

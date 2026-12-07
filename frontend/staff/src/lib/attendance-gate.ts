@@ -1,7 +1,7 @@
 /**
- * Boleh check in / check out sekarang? Mengikuti jendela dari server (Pengaturan › Jam shift: default check in 2 jam
- * sebelum s.d. 1 jam sesudah jam mulai, check out 1 jam sebelum s.d. 2 jam sesudah jam selesai). Server tetap memeriksa
- * ulang; ini untuk tombol & pesan di aplikasi.
+ * Can the user check in / check out now? Follows the server's windows (Pengaturan › Jam shift: by default check in from 2 hours
+ * before to 1 hour after the start time, check out from 1 hour before to 2 hours after the end time). The server still
+ * re-checks; this is for the in-app button & message.
  */
 import { fmtTime, todayWib } from "./format";
 import type { TodayStatus } from "./types";

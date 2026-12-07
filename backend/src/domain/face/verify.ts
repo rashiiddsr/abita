@@ -1,7 +1,7 @@
 /**
- * Verifikasi submit sesi wajah. Klien hanya membimbing; server yang memutuskan.
- * Langkah: klaim sesi -> jumlah frame -> decode -> deteksi (wajah terdekat) -> gerakan kepala -> embedding
- * -> konsistensi antar-frame -> cocok dengan template -> aturan masuk/pulang -> lokasi -> simpan.
+ * Verifies a face session submission. The client only guides; the server decides.
+ * Steps: claim session -> frame count -> decode -> detect (nearest face) -> head movement -> embedding
+ * -> cross-frame consistency -> match against template -> check-in/out rules -> location -> save.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -51,7 +51,7 @@ function fs_(c: Ctx, i: number) {
   return c.scores.frames[i];
 }
 
-/** Wajah utama = bbox terlebar (paling dekat ke kamera); wajah kedua untuk cek keraguan. */
+/** Main face = widest bbox (closest to the camera); second face for the ambiguity check. */
 export function mainFace(dets: Detection[]): [Detection | null, Detection | null] {
   const r = [...dets].sort((a, b) => b.box[2] - a.box[2]);
   return [r[0] ?? null, r[1] ?? null];
@@ -64,10 +64,10 @@ export function challengeOk(challenge: string, yaw: number | null): boolean {
   if (challenge === "center") return yaw >= s.YAW_CENTER_MIN && yaw <= s.YAW_CENTER_MAX;
   if (challenge === left) return yaw > s.YAW_LEFT_MIN;
   if (challenge === right) return yaw < s.YAW_RIGHT_MAX;
-  return false; // "blink" tidak didukung lagi
+  return false; // "blink" is no longer supported
 }
 
-// ---------------------------------------------------------------- langkah
+// ---------------------------------------------------------------- steps
 
 async function stepDecode(c: Ctx) {
   for (const raw of c.frames) {
@@ -89,7 +89,7 @@ async function stepDetect(c: Ctx) {
     if (!main) throw new Fail("NO_FACE");
     const width = main.box[2] / c.images[i].width;
     f.face_width_pct = Math.round(1000 * width) / 10;
-    // kualitas dicek di server juga: klien hanya membimbing dan bisa dimodifikasi
+    // quality is checked on the server too: the client only guides and can be modified
     const q = faceQuality(c.images[i], main);
     f.brightness = Math.round(q.brightness);
     f.sharpness = Math.round(q.sharpness);
@@ -99,7 +99,7 @@ async function stepDetect(c: Ctx) {
     if (second) {
       const ratio = second.box[2] / main.box[2];
       f.second_face_ratio = Math.round(ratio * 1000) / 1000;
-      if (ratio >= settings.SECOND_FACE_MAX_RATIO) throw new Fail("MULTIPLE_FACES"); // dua wajah sama dekat
+      if (ratio >= settings.SECOND_FACE_MAX_RATIO) throw new Fail("MULTIPLE_FACES"); // two faces equally close
     }
     c.detections.push(main);
   }
@@ -112,12 +112,12 @@ function stepChallenges(c: Ctx) {
     const f = fs_(c, i);
     f.yaw = Math.round(yaw * 1e4) / 1e4;
     f.challenge_ok = challengeOk(c.challenges[i], yaw);
-    failed ||= !f.challenge_ok; // lanjut agar skor semua frame tercatat
+    failed ||= !f.challenge_ok; // continue so scores of all frames are recorded
   });
   if (failed) throw new Fail("CHALLENGE_MISMATCH");
 }
 
-/** Frame center pertama & terakhir (frame toleh tidak dipakai untuk identitas). */
+/** First & last center frames (turn frames are not used for identity). */
 const centerIdx = (c: Ctx) => [...new Set([c.challenges.indexOf("center"), c.challenges.lastIndexOf("center")])].filter((i) => i >= 0);
 
 async function stepEmbeddings(c: Ctx) {
@@ -144,7 +144,7 @@ async function stepEnroll(c: Ctx) {
 
 async function stepMatch(c: Ctx) {
   if (!c.user.faceEmbedding) throw new Fail("NOT_ENROLLED");
-  // skor = frame center terbaik; frame lain sudah dipastikan orang yang sama oleh stepConsistency
+  // score = best center frame; other frames were already confirmed as the same person by stepConsistency
   const template = fromBlob(c.user.faceEmbedding);
   const per: Record<string, number> = {};
   let best = -1;
@@ -157,7 +157,7 @@ async function stepMatch(c: Ctx) {
   c.scores.match_scores_per_frame = Object.fromEntries(Object.entries(per).map(([k, v]) => [k, Math.round(v * 1e4) / 1e4]));
   c.scores.match_threshold = settings.MATCH_THRESHOLD;
   if (c.matchScore < settings.MATCH_THRESHOLD) throw new Fail("FACE_MISMATCH");
-  // cocok dengan yakin -> template bergeser sedikit ke wajah terbaru (rambut, kacamata, cahaya)
+  // confident match -> template drifts slightly toward the latest face (hair, glasses, lighting)
   if ((c.purpose === "in" || c.purpose === "out") && c.matchScore >= settings.TEMPLATE_UPDATE_MIN) {
     const w = settings.TEMPLATE_UPDATE_WEIGHT;
     const cur = c.embeddings.get(best)!;
@@ -235,7 +235,7 @@ const COMMON: Step[] = [
 ];
 const PIPELINE: Record<string, Step[]> = {
   enroll: [...COMMON, stepEnroll],
-  // pindai ulang: harus cocok dengan template lama dulu (cegah pengambilalihan akun)
+  // re-scan: must match the old template first (prevents account takeover)
   reenroll: [...COMMON, stepMatch, stepEnroll],
   in: [...COMMON, stepMatch, stepBusinessRules, stepMockLocation, stepGeofence, stepPersist],
   out: [...COMMON, stepMatch, stepBusinessRules, stepMockLocation, stepGeofence, stepPersist],

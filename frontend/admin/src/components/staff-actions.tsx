@@ -8,7 +8,7 @@ import { ConfirmModal, StaffFormModal } from "./staff-form";
 
 export type StaffAction = "edit" | "password" | "face" | "toggle";
 
-/** Menjalankan aksi Admin SDM terhadap akun karyawan (dipakai daftar & detail). */
+/** Runs HR Admin actions on staff accounts (used by the list & detail). */
 export function useStaffActions() {
   const qc = useQueryClient();
   const toast = useToast();

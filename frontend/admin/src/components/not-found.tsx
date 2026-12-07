@@ -1,7 +1,7 @@
 import { LogoMark } from "@/components/brand";
 import { Link } from "@/lib/nav";
 
-/** Halaman 404 dasbor: alamat di bawah /admin yang tidak punya rute. */
+/** Dashboard 404 page: addresses under /admin that have no route. */
 export function NotFound() {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-bg px-4 text-center">

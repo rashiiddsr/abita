@@ -1,4 +1,4 @@
-/** Presensi: 1 · cek lokasi (peta & radius) → 2 · verifikasi wajah live → hasil. */
+/** Attendance: 1 · location check (map & radius) → 2 · live face verification → result. */
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronLeft, CircleAlert, CircleCheck, Crosshair, MapPinOff, RefreshCw, Satellite, ScanFace } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -26,7 +26,7 @@ export function PresensiPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (!me.data) return null;
-  // tidak bisa diabsen sekarang: sudah check out, tanpa jadwal / izin, atau di luar jendela waktu
+  // attendance not possible now: already checked out, no schedule / on leave, or outside the time window
   const blocked = gate.can ? null : (gate.hint ?? "Tidak bisa absen sekarang.");
   if (blocked)
     return (
@@ -139,7 +139,7 @@ function FaceStep({ purpose, verb, loc, onBack }: { purpose: "in" | "out"; verb:
           </PrimaryButton>
         </div>
       </div>
-      {/* gagal */}
+      {/* failed */}
       <Sheet open={v.stage === "failed" && !!v.fail && !v.cameraError} onClose={() => undefined} dismissible={false}>
         <div className="flex flex-col items-stretch gap-1 pt-2 text-center text-ink">
           <span className="mx-auto mb-2 flex size-16 items-center justify-center rounded-full bg-bad-bg text-bad">
@@ -160,7 +160,7 @@ function FaceStep({ purpose, verb, loc, onBack }: { purpose: "in" | "out"; verb:
           </div>
         </div>
       </Sheet>
-      {/* berhasil */}
+      {/* success */}
       <Sheet open={v.stage === "success"} onClose={done} dismissible={false}>
         <div className="flex flex-col items-stretch gap-1 pt-2 text-center text-ink">
           <span className="mx-auto mb-2 flex size-16 items-center justify-center rounded-full bg-ok-bg text-ok">

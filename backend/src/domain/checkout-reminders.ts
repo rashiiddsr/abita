@@ -1,10 +1,10 @@
 /**
- * Lupa check out:
- * - 30 menit setelah shift selesai (jendela check out masih buka): karyawan diingatkan sekali.
- * - Jendela check out tutup tanpa check out: hari itu berstatus "tanpa_pulang"; karyawan diberi tahu untuk minta
- *   koreksi dan Kepala Unit unitnya (sesuai preferensi notifikasi) diberi tahu sekali. Admin SDM melihatnya di dasbor. Tidak ada check out otomatis:
- *   jam pulang hanya diisi lewat Koreksi absensi oleh Kepala Unit (tercatat & beralasan).
- * Dijalankan cron tiap 5 menit (modules/checkout-reminder.job.ts); hanya melihat shift kemarin & hari ini.
+ * Forgotten check-out:
+ * - 30 minutes after the shift ends (check-out window still open): the staff member is reminded once.
+ * - Check-out window closes without a check-out: that day gets status "tanpa_pulang"; the staff member is told to ask for
+ *   a correction and their unit's Unit Head (per notification preferences) is notified once. HR Admin sees it on the dashboard. No automatic check-out:
+ *   the check-out time is only filled in via an attendance correction by the Unit Head (logged & with a reason).
+ * Run by cron every 5 minutes (modules/checkout-reminder.job.ts); only looks at yesterday's & today's shifts.
  */
 import { and, eq, inArray } from "drizzle-orm";
 import { addDays, fmtD, localHm, workDateOf } from "../core/time";
@@ -24,7 +24,7 @@ async function sentBefore(userId: number, title: string) {
   return !!r;
 }
 
-/** Jumlah [pengingat, pemberitahuan tanpa check out] yang dikirim. */
+/** Number of [reminders, missing check-out notices] sent. */
 export async function remindCheckouts(now: Date = new Date()): Promise<[number, number]> {
   const t = workDateOf(now);
   const days = [addDays(t, -1), t];
@@ -47,7 +47,7 @@ export async function remindCheckouts(now: Date = new Date()): Promise<[number, 
       const title = `Absen pulang ${day} tidak tercatat`;
       if (await sentBefore(u.id, title)) continue;
       await notify(u.id, "attendance", title, `Batas check out pukul ${localHm(w.outClose)} sudah lewat. Minta Kepala Unit mengoreksi jam pulang Anda.`, "/notifications");
-      // hanya Kepala Unit dari unit karyawan (yang bisa mengoreksi), sesuai preferensi notifikasinya
+      // only the Unit Head of the staff member's unit (who can correct it), per their notification preferences
       for (const head of await managersFor(u))
         if (head.role === "unit_head" && wants(head, "attendance"))
           await notify(head.id, "attendance", `${u.name} tidak absen pulang`, `${day} · shift ${s.shiftType.name} ${localHm(w.start)}–${localHm(w.end)} · periksa & koreksi bila perlu`, `/attendance?detail=${u.id}&date=${a.workDate}`);

@@ -1,23 +1,23 @@
-/** Kerangka aplikasi: bingkai HP (maks. 480px), header gradien, bar navigasi bawah dengan tombol Presensi di tengah. */
+/** App shell: phone frame (max. 480px), gradient header, bottom nav bar with the "Presensi" (attendance) button in the middle. */
 import { CalendarDays, ChevronLeft, ClipboardList, House, ScanFace, User } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink, useNavigate } from "../lib/nav";
 import { cx } from "./ui";
 
-/** Bingkai aplikasi: di HP penuh layar, di desktop tampil seperti layar HP di tengah. */
+/** App frame: full screen on phones; on desktop, shown as a centered phone screen. */
 export function AppFrame({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-[#dfe7f1] dark:bg-black sm:py-0">
       <div className="relative mx-auto min-h-dvh w-full max-w-[480px] bg-bg shadow-[0_0_60px_rgba(15,23,42,.12)]">
         {children}
-        {/* iPhone (status bar transparan): latar buram di area jam/baterai agar konten yang digulir tidak tertimpa teks status bar */}
+        {/* iPhone (transparent status bar): blurred backdrop behind the clock/battery so scrolled content doesn't clash with status bar text */}
         <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-40 mx-auto h-[env(safe-area-inset-top)] w-full max-w-[480px] bg-[#0a5c67]/85 backdrop-blur-md dark:bg-[#0a111c]/85" />
       </div>
     </div>
   );
 }
 
-/** Header gradien teal (beranda, profil, masuk). Konten di bawahnya boleh menumpuk (margin negatif). */
+/** Teal gradient header (home, profile, login). Content below may overlap it (negative margin). */
 export function GradientHeader({ children, deep, className }: { children: ReactNode; deep?: boolean; className?: string }) {
   return (
     <div className={cx(deep ? "bg-hero-deep" : "bg-hero", "pt-safe relative w-full overflow-hidden text-white", className)}>
@@ -29,7 +29,7 @@ export function GradientHeader({ children, deep, className }: { children: ReactN
   );
 }
 
-/** Halaman bertingkat (detail/pengaturan): bar atas dengan tombol kembali. */
+/** Nested pages (detail/settings): top bar with a back button. */
 export function SubPage({ title, children, action, back }: { title: string; children: ReactNode; action?: ReactNode; back?: string }) {
   const nav = useNavigate();
   return (
@@ -51,12 +51,12 @@ export function SubPage({ title, children, action, back }: { title: string; chil
 const TABS = [
   { to: "/dashboard", label: "Beranda", icon: House, end: true },
   { to: "/shift", label: "Shift", icon: CalendarDays },
-  null, // tombol Presensi
+  null, // attendance button
   { to: "/requests", label: "Pengajuan", icon: ClipboardList },
   { to: "/profile", label: "Profil", icon: User },
 ] as const;
 
-/** Bar navigasi menempel di bawah, tombol tengah menonjol untuk presensi. */
+/** Nav bar pinned to the bottom, with a raised center button for attendance. */
 export function BottomNav({ pending, onScan }: { pending: number; onScan: () => void }) {
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-[480px] border-t border-line bg-card/95 backdrop-blur">

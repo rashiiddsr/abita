@@ -1,25 +1,25 @@
 /**
- * Deteksi (YuNet) + embedding (SFace) memakai model ONNX yang sama dengan OpenCV di backend lama.
- * Pra/pasca-proses meniru cv::FaceDetectorYN dan cv::FaceRecognizerSF (face_detect.cpp / face_recognize.cpp)
- * agar template wajah lama (dibuat OpenCV) tetap cocok. Model dimuat sekali per proses.
+ * Detection (YuNet) + embedding (SFace) using the same ONNX models as OpenCV in the old backend.
+ * Pre/post-processing mimics cv::FaceDetectorYN and cv::FaceRecognizerSF (face_detect.cpp / face_recognize.cpp)
+ * so old face templates (made by OpenCV) still match. Models are loaded once per process.
  */
 import path from "node:path";
 import * as ort from "onnxruntime-node";
 import sharp from "sharp";
 import { settings } from "../../core/config";
 
-export type Img = { data: Uint8Array; width: number; height: number }; // RGB, 3 kanal
+export type Img = { data: Uint8Array; width: number; height: number }; // RGB, 3 channels
 
 export type Detection = {
   box: [number, number, number, number]; // x, y, w, h
-  landmarks: [number, number][]; // mata kanan, mata kiri, hidung, mulut kanan, mulut kiri (sudut pandang orang di foto)
+  landmarks: [number, number][]; // right eye, left eye, nose, right mouth corner, left mouth corner (from the pictured person's point of view)
   score: number;
 };
 
-const DET_SIZE = 640; // model YuNet 2023mar berinput tetap 1x3x640x640
+const DET_SIZE = 640; // YuNet 2023mar model has a fixed 1x3x640x640 input
 const NMS_IOU = 0.3;
 const STRIDES = [8, 16, 32];
-// titik acuan wajah 112x112 untuk SFace (OpenCV face_recognize.cpp)
+// 112x112 face reference points for SFace (OpenCV face_recognize.cpp)
 const SFACE_DST: [number, number][] = [
   [38.2946, 51.6963],
   [73.5318, 51.5014],
@@ -32,12 +32,12 @@ type Sessions = { det: ort.InferenceSession; rec: ort.InferenceSession };
 type ModelState = "loading" | "ok" | "error";
 const g = globalThis as unknown as { __abitaFace?: Promise<Sessions>; __abitaFaceState?: ModelState };
 
-/** Status model untuk /health: belum/sedang dimuat, siap, atau gagal dimuat. */
+/** Model status for /health: not yet/currently loading, ready, or failed to load. */
 export const modelState = (): ModelState => g.__abitaFaceState ?? "loading";
 
 export function loadModels(): Promise<Sessions> {
   g.__abitaFace ??= (async () => {
-    ort.env.logLevel = "error"; // sembunyikan peringatan bawaan model YuNet/SFace
+    ort.env.logLevel = "error"; // hide the built-in YuNet/SFace model warnings
     const opts: ort.InferenceSession.SessionOptions = { logSeverityLevel: 3, intraOpNumThreads: 2 };
     const det = await ort.InferenceSession.create(path.join(settings.MODELS_DIR, "face_detection_yunet_2023mar.onnx"), opts);
     const rec = await ort.InferenceSession.create(path.join(settings.MODELS_DIR, "face_recognition_sface_2021dec.onnx"), opts);
@@ -51,7 +51,7 @@ export function loadModels(): Promise<Sessions> {
   return g.__abitaFace;
 }
 
-// antre: satu inferensi pada satu waktu per sesi (onnxruntime aman multi-thread, tapi CPU dibatasi agar request lain tetap jalan)
+// queue: one inference at a time per session (onnxruntime is thread-safe, but CPU is limited so other requests keep running)
 let chain: Promise<unknown> = Promise.resolve();
 function serial<T>(fn: () => Promise<T>): Promise<T> {
   const p = chain.then(fn, fn);
@@ -59,7 +59,7 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return p;
 }
 
-/** JPEG/PNG -> RGB mentah (orientasi EXIF diterapkan seperti cv2.imread). null bila bukan gambar. */
+/** JPEG/PNG -> raw RGB (EXIF orientation applied like cv2.imread). null if not an image. */
 export async function decode(buf: Buffer): Promise<Img | null> {
   try {
     const { data, info } = await sharp(buf).rotate().removeAlpha().toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
@@ -71,8 +71,8 @@ export async function decode(buf: Buffer): Promise<Img | null> {
 }
 
 /**
- * Kualitas area wajah: kecerahan rata-rata (0–255) dan ketajaman (varian Laplacian) pada potongan wajah
- * yang diperkecil ke 64x64 abu-abu. Murah (4.096 piksel) dan cukup untuk menolak foto gelap/silau/buram.
+ * Face area quality: mean brightness (0–255) and sharpness (Laplacian variance) on the face crop
+ * downscaled to 64x64 grayscale. Cheap (4,096 pixels) and enough to reject dark/glaring/blurry photos.
  */
 export function faceQuality(img: Img, det: Detection): { brightness: number; sharpness: number } {
   const N = 64;
@@ -109,13 +109,13 @@ export function faceQuality(img: Img, det: Detection): { brightness: number; sha
 
 export async function detect(img: Img, minScore = settings.MIN_DETECTION_SCORE): Promise<Detection[]> {
   const { det } = await loadModels();
-  // gambar diperkecil (bila perlu) agar muat 640x640, lalu diberi bantalan hitam di kanan/bawah seperti OpenCV
+  // image is downscaled (if needed) to fit 640x640, then padded with black on the right/bottom like OpenCV
   const scale = Math.min(1, DET_SIZE / Math.max(img.width, img.height));
   const w = Math.round(img.width * scale);
   const h = Math.round(img.height * scale);
   const src = scale === 1 ? img.data : new Uint8Array(await sharp(Buffer.from(img.data), { raw: { width: img.width, height: img.height, channels: 3 } }).resize(w, h, { kernel: "linear" }).raw().toBuffer());
   const plane = DET_SIZE * DET_SIZE;
-  const input = new Float32Array(3 * plane); // BGR, 0..255 (blobFromImage tanpa swapRB)
+  const input = new Float32Array(3 * plane); // BGR, 0..255 (blobFromImage without swapRB)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 3;
@@ -171,7 +171,7 @@ function nms(faces: Detection[]): Detection[] {
 
 // ------------------------------------------------------------------ SFace
 
-/** Matriks similarity 2x3 (Umeyama) dari 5 titik wajah ke titik acuan 112x112 — sama dengan OpenCV. */
+/** 2x3 similarity matrix (Umeyama) from 5 face points to the 112x112 reference points — same as OpenCV. */
 export function similarityTransform(src: [number, number][], dst: [number, number][] = SFACE_DST): number[] {
   const n = src.length;
   const ms = [0, 0];
@@ -207,7 +207,7 @@ export function similarityTransform(src: [number, number][], dst: [number, numbe
   return [scale * r00, scale * r01, tx, scale * r10, scale * r11, ty];
 }
 
-/** SVD 2x2: A = U diag(S) V^T. U dan V baris-mayor [m00, m01, m10, m11]. */
+/** 2x2 SVD: A = U diag(S) V^T. U and V row-major [m00, m01, m10, m11]. */
 function svd2(a: number, b: number, c: number, d: number) {
   const e = (a + d) / 2, f = (a - d) / 2, gg = (c + b) / 2, h = (c - b) / 2;
   const q = Math.hypot(e, h), r = Math.hypot(f, gg);
@@ -218,7 +218,7 @@ function svd2(a: number, b: number, c: number, d: number) {
   const U = [Math.cos(phi), -Math.sin(phi), Math.sin(phi), Math.cos(phi)];
   const Vt = [Math.cos(theta), -Math.sin(theta), Math.sin(theta), Math.cos(theta)];
   let S = [sx, sy];
-  // tanda: nilai singular non-negatif
+  // sign: singular values non-negative
   if (sy < 0) {
     S = [sx, -sy];
     Vt[2] = -Vt[2];
@@ -228,11 +228,11 @@ function svd2(a: number, b: number, c: number, d: number) {
   return { U, S, V };
 }
 
-/** warpAffine bilinear ke 112x112 (piksel di luar gambar = hitam). */
+/** Bilinear warpAffine to 112x112 (pixels outside the image = black). */
 function warp(img: Img, m: number[], size = 112): Uint8Array {
   const [a, b, c, d, e, f] = m;
   const det = a * e - b * d;
-  // invers transform: dst -> src
+  // inverse transform: dst -> src
   const ia = e / det, ib = -b / det, id = -d / det, ie = a / det;
   const ic = -(ia * c + ib * f), iff = -(id * c + ie * f);
   const out = new Uint8Array(size * size * 3);
@@ -253,12 +253,12 @@ function warp(img: Img, m: number[], size = 112): Uint8Array {
   return out;
 }
 
-/** Embedding 128-d ternormalisasi dari wajah terdeteksi. */
+/** Normalized 128-d embedding of a detected face. */
 export async function embed(img: Img, det: Detection): Promise<Float32Array> {
   const { rec } = await loadModels();
   const aligned = warp(img, similarityTransform(det.landmarks));
   const plane = 112 * 112;
-  const input = new Float32Array(3 * plane); // RGB, 0..255 (blobFromImage swapRB=true dari BGR)
+  const input = new Float32Array(3 * plane); // RGB, 0..255 (blobFromImage swapRB=true from BGR)
   for (let i = 0; i < plane; i++) {
     input[i] = aligned[i * 3];
     input[plane + i] = aligned[i * 3 + 1];
@@ -285,7 +285,7 @@ export function cosine(a: Float32Array, b: Float32Array): number {
 export const toBlob = (v: Float32Array) => Buffer.from(normalize(v).buffer.slice(0));
 export const fromBlob = (b: Buffer) => new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
 
-/** Rasio posisi hidung di antara kedua mata (0.5 = lurus). Frame mentah kamera depan: menoleh ke KIRI orang itu -> naik. */
+/** Ratio of the nose position between the eyes (0.5 = straight). Raw front-camera frame: turning to the person's LEFT -> increases. */
 export function yawRatio(det: Detection): number {
   const [eyeA, eyeB, nose] = det.landmarks;
   const width = eyeB[0] - eyeA[0];

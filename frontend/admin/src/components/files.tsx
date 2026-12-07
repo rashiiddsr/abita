@@ -1,4 +1,4 @@
-/** Komponen dokumen bersama: ikon file, daftar file, unggah, ubah, hapus. Dipakai menu Dokumen dan tab Dokumen karyawan. */
+/** Shared document components: file icon, file list, upload, edit, delete. Used by the Dokumen menu and the staff Dokumen tab. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, ExternalLink, File, FileImage, FileSpreadsheet, FileText, PencilLine, Presentation, Trash2, Upload, X } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
@@ -37,7 +37,7 @@ export function FileIcon({ ext, size = 36 }: { ext: string; size?: number }) {
   );
 }
 
-/** Tanggal WIB dari waktu ISO (UTC). */
+/** WIB date from an ISO (UTC) time. */
 export const wibDay = (ts: string) => new Date(Date.parse(ts) + 7 * 3600_000).toISOString().slice(0, 10);
 
 export function fmtSize(bytes: number): string {
@@ -49,7 +49,7 @@ export function fmtSize(bytes: number): string {
 export const openFile = (f: FileOut) => window.open(apiUrl(`/api/v1/files/${f.id}`), "_blank", "noopener");
 export const downloadFile = (f: FileOut) => download(`/api/v1/files/${f.id}?download=1`, f.name + f.ext);
 
-/** Unduhan besar (ZIP, Excel) langsung oleh browser: dialirkan dari server, tidak ditampung di memori halaman. */
+/** Large downloads (ZIP, Excel) go straight to the browser: streamed from the server, not buffered in page memory. */
 export function saveFromApi(path: string) {
   const a = document.createElement("a");
   a.href = apiUrl(path);
@@ -57,7 +57,7 @@ export function saveFromApi(path: string) {
   a.click();
 }
 
-/** Daftar file: klik baris membuka file (PDF/gambar) atau mengunduhnya (Office). */
+/** File list: clicking a row opens the file (PDF/image) or downloads it (Office). */
 export function FileList({
   files,
   loading,
@@ -126,7 +126,7 @@ export function FileList({
   );
 }
 
-/** Unggah 1–10 file ke `path` (multipart `files`); `categories` = file karyawan (wajib pilih kategori). */
+/** Upload 1–10 files to `path` (multipart `files`); `categories` = staff files (category required). */
 export function UploadModal({ path, categories, onClose, onDone }: { path: string; categories?: FileCategory[]; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -277,7 +277,7 @@ function DeleteFileModal({ file, onClose, onDeleted }: { file: FileOut; onClose:
   return <ConfirmModal title={`Hapus ${file.name}${file.ext}?`} body="File akan dihapus permanen." confirm="Hapus" danger loading={m.isPending} onConfirm={() => m.mutate()} onClose={onClose} />;
 }
 
-/** Muat ulang semua daftar dokumen setelah perubahan. */
+/** Reload all document lists after a change. */
 export function useRefreshFiles() {
   const qc = useQueryClient();
   return () => {
@@ -285,7 +285,7 @@ export function useRefreshFiles() {
   };
 }
 
-/** Tab Dokumen di detail karyawan: saring per kategori; Admin SDM mengunggah. */
+/** Dokumen tab in staff detail: filter by category; HR Admin uploads. */
 export function StaffFiles({ userId, manage }: { userId: number; manage: boolean }) {
   const refresh = useRefreshFiles();
   const [cat, setCat] = useState<number | null>(null);

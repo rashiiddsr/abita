@@ -6,9 +6,9 @@ import { defineConfig } from "vite";
 import { apiUrl, csp } from "../vite.shared";
 
 /**
- * Dasbor ABiTA untuk Admin SDM & Kepala Unit di /admin (bukan PWA).
- * Rute = file di src/routes (TanStack Router, file-based): src/routes/_app/staff/$id.tsx -> /admin/staff/12.
- * Disajikan oleh ../server.mjs. URL backend dan CSP diatur di ../vite.shared.ts.
+ * ABiTA dashboard for HR Admins & Unit Heads at /admin (not a PWA).
+ * Routes = files in src/routes (TanStack Router, file-based): src/routes/_app/staff/$id.tsx -> /admin/staff/12.
+ * Served by ../server.mjs. The backend URL and CSP are configured in ../vite.shared.ts.
  */
 const dir = import.meta.dirname;
 

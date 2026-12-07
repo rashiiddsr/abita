@@ -1,6 +1,6 @@
 /**
- * Navigasi di atas TanStack Router dengan href biasa ("/staff/12", "/attendance?chip=telat").
- * Semua path relatif terhadap basepath /admin.
+ * Navigation on top of TanStack Router with plain hrefs ("/staff/12", "/attendance?chip=telat").
+ * All paths are relative to the /admin basepath.
  */
 import { Link as RouterLink, useNavigate, useParams as useRouteParams, useRouter as useTanstackRouter, useRouterState } from "@tanstack/react-router";
 import { useMemo, type AnchorHTMLAttributes } from "react";
@@ -29,14 +29,14 @@ export function useRouter() {
       push: (href: string) => navigate({ ...(split(href) as { to: never; search: never }) }),
       replace: (href: string) => navigate({ ...(split(href) as { to: never; search: never }), replace: true }),
       back: () => router.history.back(),
-      /** muat ulang data rute (pengganti router.refresh() Next.js) */
+      /** reload route data (replaces Next.js router.refresh()) */
       refresh: () => router.invalidate(),
     }),
     [navigate, router],
   );
 }
 
-/** Path saat ini tanpa basepath (mis. "/staff/12"). */
+/** Current path without the basepath (e.g. "/staff/12"). */
 export const usePathname = () => useRouterState({ select: (s) => s.location.pathname });
 
 export function useSearchParams(): URLSearchParams {

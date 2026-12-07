@@ -8,7 +8,7 @@
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon.png" />
-    <!-- Instalasi ke layar utama (standalone); tanpa service worker -->
+    <!-- Installable to the home screen (standalone); no service worker -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0D1117" media="(prefers-color-scheme: dark)" />
@@ -18,7 +18,7 @@
     <meta name="apple-mobile-web-app-title" content="ABiTA Admin" />
     <title>ABiTA · RS Awal Bros Botania</title>
     <script>
-      // tema sebelum render agar tidak berkedip terang -> gelap (kunci sama dengan src/lib/theme-boot.ts)
+      // theme before render so it doesn't flash light -> dark (same key as src/lib/theme-boot.ts)
       try {
         var t = localStorage.getItem("presensi.theme");
         if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);

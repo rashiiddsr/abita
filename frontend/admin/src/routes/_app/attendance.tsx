@@ -18,10 +18,10 @@ import { inTimeColor, outTimeColor } from "@/lib/time-tone";
 export const Route = createFileRoute("/_app/attendance")({ component: AbsensiPage });
 
 /*
- * Satu hari  → satu baris per karyawan: Nama · Tipe · Unit · Check in · Check out · Status (klik = detail).
- * Lebih 1 hari → satu baris RINGKASAN per karyawan (Hadir/Terlambat/Izin-Sakit/Alpa); rincian harian
- *               dimuat hanya saat baris dibuka. Tidak ada baris karyawan × hari yang berulang, dan
- *               server tidak perlu mengirim N karyawan × M hari sekaligus.
+ * One day   → one row per staff member: Nama · Tipe · Unit · Check in · Check out · Status (click = detail).
+ * Multi-day → one SUMMARY row per staff member (Hadir/Terlambat/Izin-Sakit/Alpa); daily details
+ *             are loaded only when a row is expanded. No repeated staff × day rows, and the
+ *             server needn't send N staff × M days at once.
  */
 
 const PER_PAGE = 20;
@@ -65,7 +65,7 @@ function Absensi() {
   const [fTipe, setTipe] = useState("all");
   const [unitSel, setUnit] = useState("all");
   const [page, setPage] = useState(0);
-  const [detail, setDetail] = useState<{ userId: number; date: string | null } | null>(sp.get("detail") ? { userId: Number(sp.get("detail")), date: sp.get("date") } : null); // dari notifikasi: ?detail=<id>&date=<YYYY-MM-DD>
+  const [detail, setDetail] = useState<{ userId: number; date: string | null } | null>(sp.get("detail") ? { userId: Number(sp.get("detail")), date: sp.get("date") } : null); // from notifications: ?detail=<id>&date=<YYYY-MM-DD>
   const unit = s.lockedUnit ?? (unitSel === "all" ? undefined : unitSel);
   const reset = (fn: () => void) => (fn(), setPage(0));
 
@@ -114,7 +114,7 @@ function Absensi() {
 
   return (
     <Page>
-      {/* kiri: status (rekap 1 hari) · kanan: preset & rentang tanggal */}
+      {/* left: status (1-day summary) · right: presets & date range */}
       <PageHeader
         left={
           single && (
@@ -263,7 +263,7 @@ function SkeletonRows({ cols, n }: { cols: string; n: number }) {
   );
 }
 
-/** Baris ringkasan rentang; rincian harian diambil saat dibuka (dan di-cache per karyawan & rentang). */
+/** Range summary row; daily details are fetched when expanded (and cached per staff member & range). */
 function SummaryRow({ r, from, to, onDay }: { r: RangeRow; from: string; to: string; onDay: (date: string) => void }) {
   const [open, setOpen] = useState(false);
   const days = useQuery({

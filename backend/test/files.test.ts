@@ -1,10 +1,10 @@
-/** Tes dokumen lanjutan: pemberitahuan & pengingat, daftar semua file karyawan, rekap Excel, ekspor ZIP. */
+/** Advanced document tests: notifications & reminders, list of all staff files, Excel summary, ZIP export. */
 import ExcelJS from "exceljs";
 import { afterAll, describe, expect, it } from "vitest";
 import { as, BASE, closeDb, q, TEST_DB, wib } from "./helpers";
 
-// pengingat terjadwal diuji langsung (fungsi cron), selalu terhadap database uji
-if (!/abita_test|_test\b/.test(TEST_DB)) throw new Error("TEST_DATABASE_URL harus database uji (mengandung _test).");
+// scheduled reminders are tested directly (cron function), always against the test database
+if (!/abita_test|_test\b/.test(TEST_DB)) throw new Error("TEST_DATABASE_URL must be a test database (containing _test).");
 process.env.DATABASE_URL = TEST_DB;
 const domain = () => import("../src/domain/files");
 
@@ -25,14 +25,14 @@ type Notif = { title: string; body: string; link: string | null; kind: string };
 const notifs = async (c: Awaited<ReturnType<typeof as>>) => (await c.get("/me/notifications?limit=200")).body as Notif[];
 const at8 = () => new Date(`${wib(0)}T08:00:00+07:00`);
 
-describe("dokumen: pemberitahuan & pengingat", () => {
-  it("unggah ke folder memberi tahu penerima (bisa dimatikan); file karyawan memberi tahu pemiliknya saja", async () => {
+describe("documents: notifications & reminders", () => {
+  it("uploading to a folder notifies its recipients (can be turned off); a staff file notifies only its owner", async () => {
     const [sdm, budi, rina] = await Promise.all([as("sdm"), as("budi"), as("rina")]);
     const f = (await sdm.post("/admin/folders", { name: "Notif Farmasi", units: ["Farmasi Rawat Jalan"] })).body;
     expect((await sdm.post(`/admin/folders/${f.id}/files`, upload(["SOP A.pdf", "SOP B.pdf"]))).status).toBe(201);
     const n = (await notifs(budi)).find((x) => x.title === "Dokumen baru: Notif Farmasi");
     expect(n).toMatchObject({ kind: "document", link: `/documents/${f.id}`, body: "SOP A.pdf, SOP B.pdf" });
-    expect((await notifs(rina)).some((x) => x.title === "Dokumen baru: Notif Farmasi")).toBe(false); // bukan unit penerima
+    expect((await notifs(rina)).some((x) => x.title === "Dokumen baru: Notif Farmasi")).toBe(false); // not a recipient unit
 
     const before = (await notifs(budi)).length;
     await sdm.post(`/admin/folders/${f.id}/files`, upload(["Tanpa notif.pdf"], { notify: "false" }));
@@ -45,7 +45,7 @@ describe("dokumen: pemberitahuan & pengingat", () => {
     expect((await notifs(rina)).some((x) => x.title === "Dokumen baru: Sertifikat")).toBe(false);
   });
 
-  it("folder yang tampil nanti: pemberitahuan ditahan sampai tanggal tampil", async () => {
+  it("folder that becomes visible later: notification is held until the visible date", async () => {
     const [sdm, budi] = await Promise.all([as("sdm"), as("budi")]);
     const f = (await sdm.post("/admin/folders", { name: "Notif Nanti", available_from: wib(1) })).body;
     await sdm.post(`/admin/folders/${f.id}/files`, upload(["Edaran.pdf"]));
@@ -54,14 +54,14 @@ describe("dokumen: pemberitahuan & pengingat", () => {
 
     const { sendDueFolderNotices } = await domain();
     await q("UPDATE file_folders SET available_from = ? WHERE id = ?", [wib(0), f.id]);
-    expect((await sendDueFolderNotices(new Date(`${wib(0)}T06:00:00+07:00`)))[0]).toBe(0); // belum pukul 07.00
+    expect((await sendDueFolderNotices(new Date(`${wib(0)}T06:00:00+07:00`)))[0]).toBe(0); // before 07:00
     const [announced] = await sendDueFolderNotices(at8());
     expect(announced).toBeGreaterThanOrEqual(1);
     expect((await notifs(budi)).filter((x) => x.title === "Dokumen baru: Notif Nanti")).toHaveLength(1);
     expect((await q("SELECT notify_pending p FROM file_folders WHERE id = ?", [f.id]))[0].p).toBe(0);
   });
 
-  it("pengingat dikirim sekali pada tanggalnya; tanggal lewat / sebelum tanggal tampil ditolak", async () => {
+  it("reminder is sent once on its date; a past date / a date before the visible date is rejected", async () => {
     const [sdm, budi] = await Promise.all([as("sdm"), as("budi")]);
     expect((await sdm.post("/admin/folders", { name: "X", reminder_date: wib(-1) })).status).toBe(422);
     expect((await sdm.post("/admin/folders", { name: "X", available_from: wib(3), reminder_date: wib(2) })).status).toBe(422);
@@ -78,8 +78,8 @@ describe("dokumen: pemberitahuan & pengingat", () => {
   });
 });
 
-describe("dokumen: semua file karyawan, rekap, ekspor", () => {
-  it("daftar, rekap Excel, dan ZIP mengikuti jangkauan unit", async () => {
+describe("documents: all staff files, summary, export", () => {
+  it("list, Excel summary, and ZIP follow the unit scope", async () => {
     const [sdm, ka, kaIgd, budi] = await Promise.all([as("sdm"), as("kaFarmasi"), as("kaIgd"), as("budi")]);
     const budiId = (await budi.get("/me")).body.user.id;
     const str = ((await sdm.get("/admin/file-categories")).body as { id: number; name: string }[]).find((c) => c.name === "STR / SIP")!;
@@ -101,7 +101,7 @@ describe("dokumen: semua file karyawan, rekap, ekspor", () => {
     expect(header).toContain("STR / SIP");
     const budiRow = rows.find((r) => r.includes("20260001"))!;
     expect(Number(budiRow[header.indexOf("STR / SIP")])).toBeGreaterThanOrEqual(2);
-    expect(rows.some((r) => r.includes("20260003"))).toBe(false); // Rina (IGD) di luar unit Kepala Unit Farmasi
+    expect(rows.some((r) => r.includes("20260003"))).toBe(false); // Rina (IGD) is outside the Pharmacy Unit Head's unit
 
     const zip = await fetch(`${BASE}/admin/files/export?category_id=${str.id}`, { headers: { Cookie: ka.cookie } });
     expect(zip.status).toBe(200);
@@ -115,12 +115,12 @@ describe("dokumen: semua file karyawan, rekap, ekspor", () => {
   });
 });
 
-describe("keamanan: IP klien untuk batas laju", () => {
-  it("X-Forwarded-For dibaca dari kanan; entri palsu dari klien diabaikan", async () => {
+describe("security: client IP for rate limiting", () => {
+  it("X-Forwarded-For is read from the right; spoofed entries from the client are ignored", async () => {
     const { clientIp } = await import("../src/core/ratelimit");
     const h = (v: string) => new Headers({ "x-forwarded-for": v });
-    expect(clientIp(h("1.2.3.4"), "203.0.113.9")).toBe("203.0.113.9"); // langsung dari internet: header tidak dipercaya
-    expect(clientIp(h("6.6.6.6, 203.0.113.9"), "127.0.0.1")).toBe("203.0.113.9"); // lewat proxy lokal: alamat yang dilihat proxy
+    expect(clientIp(h("1.2.3.4"), "203.0.113.9")).toBe("203.0.113.9"); // directly from the internet: the header is not trusted
+    expect(clientIp(h("6.6.6.6, 203.0.113.9"), "127.0.0.1")).toBe("203.0.113.9"); // via a local proxy: the address the proxy saw
     expect(clientIp(h("203.0.113.9, 127.0.0.1"), "127.0.0.1")).toBe("203.0.113.9");
     expect(clientIp(h(""), "127.0.0.1")).toBe("127.0.0.1");
   });

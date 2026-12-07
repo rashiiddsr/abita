@@ -1,4 +1,4 @@
-/** Tab "File karyawan" di menu Dokumen: semua file karyawan dalam jangkauan, rekap Excel, unduh ZIP, unggah massal per folder. */
+/** The "File karyawan" (staff files) tab in the Dokumen menu: all staff files in scope, Excel summary, ZIP download, bulk upload by folder. */
 import { useQuery } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, FolderUp, X } from "lucide-react";
 import { useMemo, useRef, useState, type DragEvent } from "react";
@@ -65,19 +65,19 @@ export function EmployeeFilesTab() {
   );
 }
 
-// ------------------------------------------------------------------ unggah massal
+// ------------------------------------------------------------------ bulk upload
 
 const MAX_FILES = 300;
 const MAX_MB = 10;
 const BATCH = 10;
 const KNOWN_EXT = new Set(ACCEPT.split(","));
 const extOf = (name: string) => (name.match(/\.[^.]+$/)?.[0] ?? "").toLowerCase();
-/** Bandingkan nama tanpa beda huruf/tanda baca: "STR _ SIP" (dari ZIP ekspor) = "STR / SIP". */
+/** Compare names ignoring case/punctuation: "STR _ SIP" (from the export ZIP) = "STR / SIP". */
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 type Row = { key: string; file: File; path: string; userId: number | null; categoryId: number | null };
 
-/** Isi folder yang ditarik ke dialog (FileSystemEntry), beserta path relatifnya. */
+/** Contents of a folder dropped into the dialog (FileSystemEntry), with their relative paths. */
 async function readEntry(entry: FileSystemEntry, prefix = ""): Promise<[File, string][]> {
   if (entry.isFile) return new Promise((ok) => (entry as FileSystemFileEntry).file((f) => ok([[f, prefix + entry.name]]), () => ok([])));
   const reader = (entry as FileSystemDirectoryEntry).createReader();
@@ -91,8 +91,8 @@ async function readEntry(entry: FileSystemEntry, prefix = ""): Promise<[File, st
 }
 
 /**
- * Struktur folder: NIK / Kategori / file (folder NIK boleh "NIK - Nama", seperti hasil Unduh ZIP).
- * Karyawan & kategori dicocokkan otomatis; yang tidak cocok dipilih manual sebelum diunggah.
+ * Folder structure: NIK / Category / file (the NIK folder may be "NIK - Name", as produced by Unduh ZIP).
+ * Staff & categories are matched automatically; unmatched ones are picked manually before upload.
  */
 function BulkUploadModal({ categories, onClose, onDone }: { categories: FileCategory[]; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
@@ -117,7 +117,7 @@ function BulkUploadModal({ categories, onClose, onDone }: { categories: FileCate
         skip++;
         continue;
       }
-      // folder NIK: segmen (selain nama file) yang diawali NIK karyawan; kategori = folder sesudahnya
+      // NIK folder: a segment (other than the file name) starting with a staff NIK; category = the next folder
       const dirs = segs.slice(0, -1);
       const at = dirs.findIndex((d) => byNik.has(d.match(/^\d+/)?.[0] ?? ""));
       const user = at >= 0 ? byNik.get(dirs[at].match(/^\d+/)![0]) : undefined;
@@ -146,7 +146,7 @@ function BulkUploadModal({ categories, onClose, onDone }: { categories: FileCate
   async function upload() {
     if (!rows.length) return setErr("Pilih folder lebih dulu.");
     if (incomplete) return setErr(`${incomplete} file belum punya karyawan atau kategori.`);
-    // satu permintaan per karyawan + kategori, maks. 10 file
+    // one request per staff member + category, max. 10 files
     const groups = new Map<string, Row[]>();
     for (const r of rows) groups.set(`${r.userId}|${r.categoryId}`, [...(groups.get(`${r.userId}|${r.categoryId}`) ?? []), r]);
     const batches = [...groups.values()].flatMap((g) => Array.from({ length: Math.ceil(g.length / BATCH) }, (_, i) => g.slice(i * BATCH, (i + 1) * BATCH)));
@@ -195,7 +195,7 @@ function BulkUploadModal({ categories, onClose, onDone }: { categories: FileCate
         <span className="text-[13.5px] font-medium">Tarik folder ke sini atau pilih folder</span>
         <span className="text-xs text-faint">Struktur: NIK / Kategori / file · maks. {MAX_MB} MB per file</span>
       </button>
-      {/* @ts-expect-error webkitdirectory belum ada di tipe React */}
+      {/* @ts-expect-error webkitdirectory is not in the React types yet */}
       <input ref={input} type="file" webkitdirectory="" multiple hidden onChange={(e) => (pick(e.target.files), (e.target.value = ""))} />
       {rows.length > 0 && (
         <>

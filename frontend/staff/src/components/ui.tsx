@@ -1,4 +1,4 @@
-/** Komponen tampilan bergaya aplikasi HP (padanan mobile/lib/ui/widgets.dart). */
+/** Mobile-app-style UI components (counterpart of mobile/lib/ui/widgets.dart). */
 import { ChevronRight, Loader2, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -6,7 +6,7 @@ import { initials } from "../lib/format";
 
 export const cx = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
 
-// ------------------------------------------------------------------ kartu & teks
+// ------------------------------------------------------------------ cards & text
 
 export function Card({ children, className, onClick, pad = true }: { children: ReactNode; className?: string; onClick?: () => void; pad?: boolean }) {
   const cls = cx("rounded-[18px] bg-card shadow-[var(--shadow-soft)] dark:border dark:border-line", pad && "p-4", onClick && "w-full text-left active:scale-[.99] transition-transform", className);
@@ -37,7 +37,7 @@ export function IconTile({ icon, tone = "brand", size = 44 }: { icon: ReactNode;
   );
 }
 
-// ------------------------------------------------------------------ tombol
+// ------------------------------------------------------------------ buttons
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { loading?: boolean; icon?: ReactNode };
 
@@ -118,7 +118,7 @@ export function Segmented<T extends string>({ value, items, onChange }: { value:
   );
 }
 
-// ------------------------------------------------------------------ daftar
+// ------------------------------------------------------------------ lists
 
 export function ListRow({ icon, iconTone, title, subtitle, trailing, onClick, danger }: { icon?: ReactNode; iconTone?: "ok" | "warn" | "bad" | "brand" | "muted" | "purple"; title: string; subtitle?: string; trailing?: ReactNode; onClick?: () => void; danger?: boolean }) {
   const inner = (
@@ -167,7 +167,7 @@ export function Avatar({ name, src, size = 46, onDark }: { name: string; src?: s
   );
 }
 
-/** Ilustrasi kosong standar. */
+/** Standard empty-state illustration. */
 export function Empty({ title = "Tidak ada data" }: { title?: string }) {
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
@@ -206,7 +206,7 @@ export function Field({ label, children, action, hint }: { label: string; childr
   );
 }
 
-// ------------------------------------------------------------------ lembar dari bawah (bottom sheet)
+// ------------------------------------------------------------------ bottom sheet
 
 export function Sheet({ open, onClose, children, title, dismissible = true }: { open: boolean; onClose: () => void; children: ReactNode; title?: string; dismissible?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -234,7 +234,7 @@ export function Sheet({ open, onClose, children, title, dismissible = true }: { 
         className="animate-sheet pb-safe relative flex max-h-[92dvh] w-full max-w-[480px] flex-col rounded-t-[24px] bg-card"
         style={{ transform: drag ? `translateY(${drag}px)` : undefined, transition: drag ? "none" : undefined }}
       >
-        {/* pegangan: geser ke bawah untuk menutup */}
+        {/* handle: swipe down to close */}
         <div
           className="flex shrink-0 justify-center pb-1.5 pt-2.5"
           onPointerDown={(e) => dismissible && ((start.current = e.clientY), (e.target as HTMLElement).setPointerCapture(e.pointerId))}
@@ -257,7 +257,7 @@ export function Sheet({ open, onClose, children, title, dismissible = true }: { 
             )}
           </div>
         )}
-        {/* keyboard iPhone menutupi bagian bawah lembar: kolom yang aktif digulir ke tengah setelah keyboard muncul */}
+        {/* the iPhone keyboard covers the bottom of the sheet: the focused field is scrolled to the center once the keyboard appears */}
         <div
           className="no-scrollbar overflow-y-auto px-5 pb-5"
           onFocus={(e) => {
@@ -273,7 +273,7 @@ export function Sheet({ open, onClose, children, title, dismissible = true }: { 
   );
 }
 
-/** Konfirmasi dari bawah: ikon, judul, pesan, tombol utama, Batal. */
+/** Bottom confirmation sheet: icon, title, message, primary button, "Batal" (Cancel). */
 export function ConfirmSheet({ open, icon, title, message, confirm, danger, loading, onConfirm, onClose }: { open: boolean; icon: ReactNode; title: string; message?: string; confirm: string; danger?: boolean; loading?: boolean; onConfirm: () => void; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose}>

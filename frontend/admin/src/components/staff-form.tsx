@@ -9,7 +9,7 @@ import { Button, FormRow, Modal, ModalHead, Segmented, Select, cx, inputCls } fr
 
 const phoneDigits = (p: string | null) => (p ?? "").replace(/\D/g, "").replace(/^62/, "").replace(/^0/, "");
 
-/** Input nomor HP dengan awalan +62 (hanya angka). */
+/** Phone number input with a +62 prefix (digits only). */
 export function PhoneInput({ value, onChange, invalid }: { value: string; onChange: (v: string) => void; invalid?: boolean }) {
   return (
     <span
@@ -33,7 +33,7 @@ export function PhoneInput({ value, onChange, invalid }: { value: string; onChan
 export const validPhone = (p: string) => p.startsWith("8") && p.length >= 9 && p.length <= 13;
 export const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim());
 
-/** Tambah / ubah karyawan. Kata sandi dibuat sistem dan dikirim ke email karyawan. */
+/** Add / edit staff. The password is system-generated and sent to the staff member's email. */
 export function StaffFormModal({ user, onClose }: { user?: User | null; onClose: () => void }) {
   const s = useSession();
   const qc = useQueryClient();
@@ -119,7 +119,7 @@ export function StaffFormModal({ user, onClose }: { user?: User | null; onClose:
           <FormRow label="NIK" required error={errs.employee_code}>
             <input
               value={f.employee_code}
-              onChange={(e) => set("employee_code")(e.target.value.replace(/\D/g, "").slice(0, 40))} // NIK hanya angka
+              onChange={(e) => set("employee_code")(e.target.value.replace(/\D/g, "").slice(0, 40))} // NIK is digits only
               inputMode="numeric"
               placeholder="Contoh: 20260501"
               className={cx(inputCls, bad("employee_code"))}
@@ -149,7 +149,7 @@ export function StaffFormModal({ user, onClose }: { user?: User | null; onClose:
       <div className="grid gap-4 sm:grid-cols-2">
         <FormRow label="Unit" required error={errs.unit}>
           {s.ownUnit ? (
-            // Kepala Unit hanya menambah / mengubah karyawan di unitnya sendiri
+            // Unit Heads only add / edit staff in their own unit
             <input value={s.ownUnit} disabled className={cx(inputCls, "bg-soft text-muted")} />
           ) : (
             <Select big value={f.unit} onChange={set("unit")} options={[{ value: "", label: "Pilih unit" }, ...s.units.map((u) => ({ value: u.name, label: u.name }))]} />
@@ -172,7 +172,7 @@ export function StaffFormModal({ user, onClose }: { user?: User | null; onClose:
   );
 }
 
-/** Konfirmasi sederhana (nonaktifkan / reset wajah / hapus). */
+/** Simple confirmation (deactivate / reset face / delete). */
 export function ConfirmModal({
   title,
   body,

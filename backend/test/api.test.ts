@@ -1,15 +1,17 @@
-/** Tes integrasi API (NestJS + MySQL uji): alur utama admin, Kepala Unit, karyawan. */
+/** API integration tests (NestJS + test MySQL): main flows for admin, Unit Head, staff. */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 import { afterAll, describe, expect, it } from "vitest";
+import { GOOGLE_TEST } from "./global-setup";
 import { as, BASE, Client, closeDb, q, wib } from "./helpers";
 
 afterAll(closeDb);
 
-/** Segel kata sandi sementara seperti domain/password-reset.ts (kunci dari JWT_SECRET yang sama dengan API uji). */
+/** Seals a temporary password like domain/password-reset.ts (key from the same JWT_SECRET as the test API). */
 function sealResetPassword(text: string): string {
   const env = fs.existsSync(path.join(__dirname, "..", ".env")) ? fs.readFileSync(path.join(__dirname, "..", ".env"), "utf8") : "";
   const secret = process.env.JWT_SECRET || /^JWT_SECRET=(.*)$/m.exec(env)?.[1]?.trim() || "ganti-dengan-string-acak-panjang";
@@ -20,11 +22,11 @@ function sealResetPassword(text: string): string {
   return Buffer.concat([iv, c.getAuthTag(), body]).toString("base64url");
 }
 
-describe("autentikasi & peran", () => {
-  it("dasbor hanya untuk Admin SDM / Kepala Unit, aplikasi karyawan hanya untuk staff", async () => {
+describe("authentication & roles", () => {
+  it("dashboard is only for HR Admin / Unit Head, staff app is only for staff", async () => {
     const c = new Client();
-    expect((await c.post("/auth/web-login", { employee_code: "20260001", password: "budi123" })).status).toBe(422); // dasbor pakai email
-    // akun benar di aplikasi yang salah = sama persis dengan kata sandi salah (tidak membocorkan peran akun)
+    expect((await c.post("/auth/web-login", { employee_code: "20260001", password: "budi123" })).status).toBe(422); // the dashboard uses email
+    // correct account in the wrong app = exactly the same as a wrong password (doesn't leak the account's role)
     const wrongApp = await c.post("/auth/web-login", { employee_code: "budi@example.com", password: "budi123" });
     const wrongPw = await c.post("/auth/web-login", { employee_code: "sdm@example.com", password: "salah-sekali1" });
     expect(wrongApp.status).toBe(401);
@@ -42,13 +44,75 @@ describe("autentikasi & peran", () => {
     expect((await c.get("/me")).status).toBe(401);
   });
 
-  it("endpoint lama sudah dihapus: login token native, alias /api tanpa versi", async () => {
-    expect((await new Client().post("/auth/login", { employee_code: "20260003", password: "rina123" })).status).toBe(404);
-    const me = await fetch(`${BASE}/me`, { headers: { Authorization: "Bearer apa-saja" } });
-    expect(me.status).toBe(401); // hanya cookie sesi
+  it("Sign in with Google: verified Google email -> account with that email, in the right app only", async () => {
+    const key = fs.readFileSync(GOOGLE_TEST.keyFile, "utf8");
+    const idToken = (email: string, extra: Record<string, unknown> = {}) =>
+      jwt.sign({ email, email_verified: true, name: "Test", ...extra }, key, {
+        algorithm: "RS256",
+        keyid: GOOGLE_TEST.kid,
+        audience: GOOGLE_TEST.clientId,
+        issuer: "https://accounts.google.com",
+        subject: "1234567890",
+        expiresIn: "5m",
+      });
+    const c = new Client();
+    expect((await c.get("/config")).body.google_client_id).toBe(GOOGLE_TEST.clientId);
+    // dashboard: HR Admin by Google email (case-insensitive), session works
+    const ok = await c.post("/auth/google-login", { credential: idToken("SDM@example.com") });
+    expect(ok.status).toBe(200);
+    expect(ok.body.role).toBe("admin");
+    expect((await c.get("/me")).body.user.email).toBe("sdm@example.com");
+    // staff account in the dashboard, admin in the staff app, unknown email: rejected
+    expect((await new Client().post("/auth/google-login", { credential: idToken("budi@example.com") })).status).toBe(401);
+    expect((await new Client().post("/auth/app-google-login", { credential: idToken("sdm@example.com") })).status).toBe(401);
+    expect((await new Client().post("/auth/app-google-login", { credential: idToken("nobody@example.com") })).status).toBe(401);
+    const staff = new Client();
+    expect((await staff.post("/auth/app-google-login", { credential: idToken("budi@example.com") })).body.role).toBe("staff");
+    expect((await staff.get("/me")).body.user.employee_code).toBe("20260001");
+    // unverified email, another app's audience, another signing key, garbage: rejected
+    expect((await new Client().post("/auth/google-login", { credential: idToken("sdm@example.com", { email_verified: false }) })).status).toBe(401);
+    const otherAud = jwt.sign({ email: "sdm@example.com", email_verified: true }, key, { algorithm: "RS256", keyid: GOOGLE_TEST.kid, audience: "other-app", issuer: "accounts.google.com", expiresIn: "5m" });
+    expect((await new Client().post("/auth/google-login", { credential: otherAud })).status).toBe(401);
+    const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const forged = jwt.sign({ email: "sdm@example.com", email_verified: true }, privateKey, { algorithm: "RS256", keyid: GOOGLE_TEST.kid, audience: GOOGLE_TEST.clientId, issuer: "accounts.google.com", expiresIn: "5m" });
+    expect((await new Client().post("/auth/google-login", { credential: forged })).status).toBe(401);
+    expect((await new Client().post("/auth/google-login", { credential: "x".repeat(40) })).status).toBe(401);
   });
 
-  it("frontend di origin lain: CORS untuk origin terdaftar, situs asing ditolak (CSRF)", async () => {
+  it("Sign in with Google for a new account: must still create a password, without the current one", async () => {
+    const key = fs.readFileSync(GOOGLE_TEST.keyFile, "utf8");
+    const token = (email: string) => jwt.sign({ email, email_verified: true }, key, { algorithm: "RS256", keyid: GOOGLE_TEST.kid, audience: GOOGLE_TEST.clientId, issuer: "accounts.google.com", subject: "42", expiresIn: "5m" });
+    const email = `baru.${Date.now()}@example.com`;
+    await q("INSERT INTO users (employee_code, name, email, password_hash, role, is_active, must_change_password, session_version, created_at) VALUES (?, 'Karyawan Baru', ?, ?, 'staff', 1, 1, 0, NOW())", [`99${Date.now() % 1e8}`, email, await bcrypt.hash("Sementara1", 4)]);
+    // password sign-in still needs the current password
+    const pwd = new Client();
+    expect((await pwd.post("/auth/app-login", { employee_code: email, password: "Sementara1" })).status).toBe(200);
+    expect((await pwd.get("/me")).body.signed_in_with).toBe("password");
+    expect((await pwd.post("/me/password", { new_password: "PunyaSendiri1" })).status).toBe(400);
+    // Google sign-in: the gate still applies, the new password is set without the current one
+    const g = new Client();
+    const login = await g.post("/auth/app-google-login", { credential: token(email) });
+    expect(login.status).toBe(200);
+    expect(login.body.must_change_password).toBe(true);
+    const me = await g.get("/me");
+    expect(me.body.signed_in_with).toBe("google");
+    expect((await g.get("/me/shifts")).status).toBe(403); // must create a password first
+    expect((await g.post("/me/password", { new_password: "PunyaSendiri1" })).status).toBe(204);
+    expect((await g.get("/me")).body.user.must_change_password).toBe(false);
+    // once set, a Google session no longer skips the current password
+    const again = new Client();
+    await again.post("/auth/app-google-login", { credential: token(email) });
+    expect((await again.post("/me/password", { new_password: "LainLagi22" })).status).toBe(400);
+    expect((await new Client().post("/auth/app-login", { employee_code: email, password: "PunyaSendiri1" })).status).toBe(200);
+  });
+
+  it("old endpoints are removed: native token login, unversioned /api alias", async () => {
+    expect((await new Client().post("/auth/login", { employee_code: "20260003", password: "rina123" })).status).toBe(404);
+    const me = await fetch(`${BASE}/me`, { headers: { Authorization: "Bearer apa-saja" } });
+    expect(me.status).toBe(401); // session cookie only
+  });
+
+  it("frontend on another origin: CORS for registered origins, foreign sites rejected (CSRF)", async () => {
     const web = new URL(process.env.PUBLIC_APP_URL || "http://localhost:3000").origin;
     const pre = await fetch(`${BASE}/auth/web-login`, { method: "OPTIONS", headers: { Origin: web, "Access-Control-Request-Method": "POST" } });
     expect(pre.headers.get("access-control-allow-origin")).toBe(web);
@@ -60,12 +124,12 @@ describe("autentikasi & peran", () => {
     });
     expect(evil.status).toBe(403);
     expect(evil.headers.get("set-cookie")).toBeNull();
-    // membaca (GET) dari situs asing tidak diberi izin CORS
+    // reading (GET) from a foreign site is not granted CORS
     const read = await fetch(`${BASE}/config`, { headers: { Origin: "https://situs-asing.example" } });
     expect(read.headers.get("access-control-allow-origin")).toBeNull();
   });
 
-  it("percobaan masuk dibatasi per akun (10 gagal / 15 menit)", async () => {
+  it("sign-in attempts are limited per account (10 failures / 15 minutes)", async () => {
     const c = new Client();
     const bad = { employee_code: "tidak.ada@example.com", password: "salah123" };
     for (let i = 0; i < 10; i++) expect((await c.post("/auth/app-login", bad)).status).toBe(401);
@@ -74,30 +138,30 @@ describe("autentikasi & peran", () => {
     expect(r.body.detail).toMatch(/menit/);
   });
 
-  it("validasi body bergaya FastAPI (422 + loc/msg)", async () => {
+  it("FastAPI-style body validation (422 + loc/msg)", async () => {
     const r = await new Client().post("/auth/web-login", { employee_code: "x" });
     expect(r.status).toBe(422);
     expect(r.body.detail[0].loc).toEqual(["body", "password"]);
   });
 
-  it("matriks akses dasbor", async () => {
+  it("dashboard access matrix", async () => {
     const sdm = await as("sdm");
     const ka = await as("kaFarmasi");
     const budi = await as("budi");
     expect((await budi.get("/admin/users")).status).toBe(403);
     expect((await ka.get("/admin/users?role=manager")).status).toBe(403);
     expect((await ka.get("/admin/smtp")).status).toBe(403);
-    expect((await sdm.put("/admin/shifts", { items: [] })).status).toBe(403); // jadwal diubah Kepala Unit
+    expect((await sdm.put("/admin/shifts", { items: [] })).status).toBe(403); // schedules are changed by the Unit Head
     const staff = await ka.get("/admin/users");
     expect(staff.body.every((u: { unit: string }) => u.unit === "Farmasi Rawat Jalan")).toBe(true);
     const rina = (await sdm.get("/admin/users")).body.find((u: { employee_code: string }) => u.employee_code === "20260003");
-    expect((await ka.get(`/admin/staff/${rina.id}`)).status).toBe(403); // unit lain
+    expect((await ka.get(`/admin/staff/${rina.id}`)).status).toBe(403); // another unit
     expect((await sdm.get(`/admin/staff/${rina.id}`)).status).toBe(200);
   });
 });
 
-describe("pengajuan izin", () => {
-  it("staff mengajukan, Kepala Unit memutuskan, notifikasi sampai", async () => {
+describe("leave requests", () => {
+  it("staff submits, Unit Head decides, notification arrives", async () => {
     const budi = await as("budi");
     const ka = await as("kaFarmasi");
     const sdm = await as("sdm");
@@ -112,12 +176,12 @@ describe("pengajuan izin", () => {
     const id = r.body.id;
     const fd2 = new FormData();
     for (const [k, v] of fd) fd2.append(k, v);
-    expect((await budi.post("/me/leaves", fd2)).status).toBe(409); // tanggal bertumpuk
+    expect((await budi.post("/me/leaves", fd2)).status).toBe(409); // overlapping dates
     const kaNotif = await ka.get("/me/notifications");
     expect(kaNotif.body.some((n: { link: string }) => n.link === `/requests/${id}`)).toBe(true);
     const lv = await ka.get(`/admin/leaves/${id}`);
     expect(lv.body.can_review).toBe(true);
-    expect((await sdm.post(`/admin/leaves/${id}/review`, { approve: true })).status).toBe(403); // SDM hanya memantau
+    expect((await sdm.post(`/admin/leaves/${id}/review`, { approve: true })).status).toBe(403); // HR only monitors
     const ok = await ka.post(`/admin/leaves/${id}/review`, { approve: true, note: "Semoga lancar" });
     expect(ok.body.status).toBe("approved");
     expect((await ka.post(`/admin/leaves/${id}/review`, { approve: true })).status).toBe(409);
@@ -126,7 +190,7 @@ describe("pengajuan izin", () => {
     expect(Number(notifs.headers.get("x-total-count"))).toBeGreaterThan(0);
   });
 
-  it("sakit wajib lampiran SKD dan isi file dicek", async () => {
+  it("sick leave requires a doctor's note (SKD) attachment and the file content is checked", async () => {
     const budi = await as("budi");
     const fd = new FormData();
     fd.append("kind", "sakit");
@@ -140,7 +204,7 @@ describe("pengajuan izin", () => {
     expect(r.body.detail).toMatch(/tidak sesuai/);
   });
 
-  it("setujui / tolak massal: hanya pengajuan di unit Kepala Unit yang diproses", async () => {
+  it("bulk approve / reject: only requests in the Unit Head's unit are processed", async () => {
     const leave = async (c: Awaited<ReturnType<typeof as>>, day: number) => {
       const fd = new FormData();
       fd.append("kind", "izin");
@@ -159,23 +223,23 @@ describe("pengajuan izin", () => {
     expect((await ka.post("/admin/requests/review", { items, approve: false })).status).toBe(200);
     const res = await ka.post("/admin/requests/review", { items: items.slice(0, 1).concat(items.slice(2)), approve: true, note: "Disetujui massal" });
     expect(res.status).toBe(200);
-    // b1 sudah ditolak di atas -> 409; rina bukan unit Farmasi -> gagal
+    // b1 was already rejected above -> 409; rina is not in the Pharmacy unit -> fails
     expect(res.body.done).toBe(0);
     expect(res.body.failed).toHaveLength(2);
     expect(res.body.failed[1].label).toMatch(/Rina/);
     const st = await q<{ id: number; status: string }>("SELECT id, status FROM leave_requests WHERE id IN (?, ?, ?) ORDER BY id", [b1, b2, r1]);
     expect(st.map((x) => x.status)).toEqual(["rejected", "rejected", "pending"]);
-    expect((await (await as("sdm")).post("/admin/requests/review", { items: [{ kind: "leave", id: r1 }], approve: true })).body.failed[0].error).toMatch(/Kepala Unit/); // SDM hanya memantau
+    expect((await (await as("sdm")).post("/admin/requests/review", { items: [{ kind: "leave", id: r1 }], approve: true })).body.failed[0].error).toMatch(/Kepala Unit/); // HR only monitors
     expect((await (await as("kaIgd")).post("/admin/requests/review", { items: [{ kind: "leave", id: r1 }], approve: true })).body.done).toBe(1);
   });
 });
 
-describe("jadwal, tukar shift, pola", () => {
-  it("tukar shift: langsung ke Kepala Unit (rekan hanya diberi tahu), disetujui, jadwal berubah", async () => {
+describe("schedules, shift swaps, patterns", () => {
+  it("shift swap: goes straight to the Unit Head (colleague is only notified), approved, schedule changes", async () => {
     const sdm = await as("sdm");
     const ka = await as("kaFarmasi");
     const budi = await as("budi");
-    // rekan baru di unit yang sama
+    // new colleague in the same unit
     const created = await sdm.post("/admin/users", {
       employee_code: "20269000",
       name: "Rekan Uji",
@@ -202,14 +266,14 @@ describe("jadwal, tukar shift, pola", () => {
       ],
     });
     expect(set.status).toBe(200);
-    // bulan tujuan harus terbit
+    // the target month must be published
     const month = d.slice(0, 7);
     if ((await ka.get(`/admin/schedule?month=${month}`)).body.units[0].status !== "published") expect((await ka.post("/admin/schedule/publish", { month })).status).toBe(200);
     const cands = await budi.get(`/me/swap-candidates?date=${d}`);
     expect(cands.body.map((c: { user_id: number }) => c.user_id)).toContain(rekanId);
     const s = await budi.post("/me/swaps", { date: d, target_user_id: rekanId, reason: "Seminar sertifikasi" });
     expect(s.status).toBe(201);
-    expect(s.body.stage).toBe("review"); // tanpa persetujuan rekan
+    expect(s.body.stage).toBe("review"); // without the colleague's approval
     const rekan = new Client();
     await rekan.post("/auth/app-login", { employee_code: "20269000", password: "rekan1234" });
     const incoming = (await rekan.get("/me/swaps")).body.find((x: { id: number }) => x.id === s.body.id);
@@ -222,20 +286,20 @@ describe("jadwal, tukar shift, pola", () => {
     expect(after.find((x: { user_id: number }) => x.user_id === rekanId).shift.name).toBe("Pagi");
   });
 
-  it("Atur jadwal Sampai tanggal: mengisi hari yang terlewat sebelum pola berjalan, pola tetap", async () => {
+  it("Set schedule with an end date (Sampai tanggal): fills days skipped before the running pattern, pattern unchanged", async () => {
     const ka = await as("kaFarmasi");
     const budiId = (await (await as("budi")).get("/me")).body.user.id;
     const types = (await ka.get("/admin/shift-types")).body as { id: number; name: string }[];
     const pagi = types.find((t) => t.name === "Pagi")!.id;
     const malam = types.find((t) => t.name === "Malam")!.id;
     const [gap, from] = [wib(20), wib(22)];
-    // pola tanpa akhir mulai 22 hari lagi
+    // open-ended pattern starting 22 days from now
     expect((await ka.post("/admin/schedule/assign", { user_ids: [budiId], sequence: [malam], start_date: from })).status).toBe(200);
-    // tanpa akhir sebelum tanggal efektif terakhir: ditolak dengan petunjuk
+    // open-ended before the last effective date: rejected with a hint
     const late = await ka.post("/admin/schedule/assign", { user_ids: [budiId], sequence: [pagi], start_date: gap });
     expect(late.status).toBe(422);
     expect(late.body.detail).toMatch(/Sampai tanggal/);
-    // satu hari yang terlewat: isi rentang saja (shift yang berbeda dari isi sekarang)
+    // one skipped day: fill just the range (a shift different from the current one)
     type Cell = { user_id: number; date: string; shift: { id: number; name: string } | null };
     const cellsOf = async () => (await ka.get(`/admin/shifts?from=${gap}&to=${wib(24)}`)).body as Cell[];
     const before = (await cellsOf()).find((c) => c.user_id === budiId && c.date === gap)?.shift?.id ?? null;
@@ -246,11 +310,11 @@ describe("jadwal, tukar shift, pola", () => {
     const cells = await cellsOf();
     const mine = (d: string) => cells.find((c) => c.user_id === budiId && c.date === d)?.shift?.name ?? null;
     expect(mine(gap)).toBe(fillType.name);
-    expect(mine(from)).toBe("Malam"); // pola berjalan tidak berubah
+    expect(mine(from)).toBe("Malam"); // the running pattern doesn't change
     expect(mine(wib(24))).toBe("Malam");
   });
 
-  it("pola global Admin SDM (baca saja bagi Kepala Unit) dan pola per unit", async () => {
+  it("HR Admin global patterns (read-only for Unit Heads) and per-unit patterns", async () => {
     const sdm = await as("sdm");
     const ka = await as("kaFarmasi");
     const kaIgd = await as("kaIgd");
@@ -261,14 +325,14 @@ describe("jadwal, tukar shift, pola", () => {
     expect(g.body.unit).toBeNull();
     const f = await ka.post("/admin/patterns", { name: "Farmasi 2-1", sequence: seq });
     expect(f.body.unit).toBe("Farmasi Rawat Jalan");
-    expect((await kaIgd.post("/admin/patterns", { name: "standar uji", sequence: seq })).status).toBe(409); // sama dengan pola global
+    expect((await kaIgd.post("/admin/patterns", { name: "standar uji", sequence: seq })).status).toBe(409); // same as a global pattern
     expect((await ka.put(`/admin/patterns/${g.body.id}`, { name: "x1", sequence: seq })).status).toBe(403);
     const mine = (await ka.get("/admin/patterns")).body;
     expect(mine.find((p: { id: number }) => p.id === g.body.id).editable).toBe(false);
     expect((await ka.del(`/admin/patterns/${f.body.id}`)).status).toBe(204);
   });
 
-  it("hari libur: hanya Admin SDM yang mengubah, tipe tervalidasi", async () => {
+  it("holidays: only HR Admin can change them, type is validated", async () => {
     const sdm = await as("sdm");
     const ka = await as("kaFarmasi");
     const h = { date: wib(40), name: "Hari Raya Uji", kind: "nasional" };
@@ -281,9 +345,9 @@ describe("jadwal, tukar shift, pola", () => {
   });
 });
 
-describe("Web Push (aplikasi karyawan)", () => {
-  it("berlangganan, push terenkripsi terkirim setelah notifikasi, langganan kedaluwarsa (410) dihapus", async () => {
-    // layanan push palsu: catat permintaan; /gone/* membalas 410
+describe("Web Push (staff app)", () => {
+  it("subscribe, encrypted push is sent after a notification, expired subscription (410) is removed", async () => {
+    // fake push service: records requests; /gone/* replies 410
     const got: { url: string; headers: http.IncomingHttpHeaders; bytes: number }[] = [];
     const srv = http.createServer((req, res) => {
       let n = 0;
@@ -302,7 +366,7 @@ describe("Web Push (aplikasi karyawan)", () => {
     };
     try {
       const budi = await as("budi");
-      expect((await (await as("sdm")).get("/me/push")).status).toBe(403); // hanya akun karyawan
+      expect((await (await as("sdm")).get("/me/push")).status).toBe(403); // staff accounts only
       const cfg = await budi.get("/me/push");
       expect(cfg.status).toBe(200);
       expect(cfg.body.public_key).toMatch(/^[A-Za-z0-9_-]{80,}$/);
@@ -311,21 +375,21 @@ describe("Web Push (aplikasi karyawan)", () => {
       expect((await budi.post("/me/push", { endpoint: ok, keys: keys() })).status).toBe(204);
       expect((await budi.post("/me/push", { endpoint: gone, keys: keys() })).status).toBe(204);
       expect((await budi.get("/me/push")).body.devices).toBe(2);
-      expect((await budi.post("/me/push/test")).status).toBe(404); // endpoint notifikasi uji telah dihapus
-      // notifikasi (koreksi absensi oleh Kepala Unit) dikirim sebagai push ke setiap perangkat terdaftar
+      expect((await budi.post("/me/push/test")).status).toBe(404); // the test-notification endpoint has been removed
+      // a notification (attendance correction by the Unit Head) is sent as a push to every registered device
       const budiId = (await budi.get("/me")).body.user.id;
       expect((await (await as("kaFarmasi")).post("/admin/attendance/correct", { user_id: budiId, date: wib(-3), check_in: "07:00", reason: "Uji push koreksi" })).status).toBe(200);
       for (let i = 0; i < 30 && !got.some((g) => g.url === "/push/budi-hp"); i++) await new Promise((r) => setTimeout(r, 100));
       const push = got.find((g) => g.url === "/push/budi-hp")!;
       expect(push.headers["content-encoding"]).toBe("aes128gcm");
       expect(String(push.headers.authorization)).toMatch(/^vapid t=.+, k=/);
-      expect(push.bytes).toBeGreaterThan(100); // isi terenkripsi
+      expect(push.bytes).toBeGreaterThan(100); // encrypted payload
       let devices = 2;
       for (let i = 0; i < 30 && devices !== 1; i++) {
         await new Promise((r) => setTimeout(r, 100));
         devices = (await budi.get("/me/push")).body.devices;
       }
-      expect(devices).toBe(1); // endpoint 410 dihapus
+      expect(devices).toBe(1); // the 410 endpoint is removed
       expect((await budi.post("/me/push/unsubscribe", { endpoint: ok })).status).toBe(204);
       expect((await budi.get("/me/push")).body.devices).toBe(0);
     } finally {
@@ -334,7 +398,7 @@ describe("Web Push (aplikasi karyawan)", () => {
   });
 });
 
-describe("satu tanggal satu keadaan: absensi, izin/sakit, tukar shift", () => {
+describe("one date, one state: attendance, leave/sick leave, shift swap", () => {
   const H = 3600_000;
   const hhmm = (ms: number) => new Date(ms + 7 * H).toISOString().slice(11, 16);
   const form = (kind: string, d: string, skd = false) => {
@@ -347,7 +411,7 @@ describe("satu tanggal satu keadaan: absensi, izin/sakit, tukar shift", () => {
     return fd;
   };
 
-  it("izin/sakit, check in, persetujuan, koreksi, dan tukar shift saling menjaga", async () => {
+  it("leave/sick leave, check-in, approval, correction, and shift swap guard each other", async () => {
     const budi = await as("budi");
     const ka = await as("kaFarmasi");
     const uid = (await budi.get("/me")).body.user.id;
@@ -358,7 +422,7 @@ describe("satu tanggal satu keadaan: absensi, izin/sakit, tukar shift", () => {
       await q("DELETE FROM shift_assignments WHERE user_id = ? AND date = ?", [uid, d0]);
       await q("DELETE FROM leave_requests WHERE user_id = ? AND start_date IN (?, ?, ?)", [uid, d0, d12, d14]);
     };
-    // shift hari ini yang mulai 30 menit lalu (jendela check in masih buka)
+    // today's shift that started 30 minutes ago (check-in window still open)
     const start = Date.now() - 0.5 * H;
     const name = `UJI KONFLIK ${hhmm(start)}`;
     await q("INSERT INTO shift_types (name, start_time, end_time, color, active) VALUES (?, ?, ?, NULL, 1)", [name, `${hhmm(start)}:00`, `${hhmm(start + 8 * H)}:00`]);
@@ -367,33 +431,33 @@ describe("satu tanggal satu keadaan: absensi, izin/sakit, tukar shift", () => {
       await reset();
       await q("INSERT INTO shift_assignments (user_id, date, shift_type_id, updated_at) VALUES (?, ?, ?, UTC_TIMESTAMP())", [uid, d0, t.id]);
 
-      // izin hari ini setelah shift dimulai ditolak (ketidakhadiran tidak bisa diubah menjadi izin)
+      // leave for today after the shift has started is rejected (an absence can't be turned into leave)
       const late = await budi.post("/me/leaves", form("izin", d0));
       expect(late.status).toBe(422);
       expect(late.body.detail).toMatch(/sebelum shift/);
 
-      // sudah check in -> sakit untuk hari itu ditolak
+      // already checked in -> sick leave for that day is rejected
       await q("INSERT INTO attendances (user_id, work_date, type, checked_at, late_minutes, source) VALUES (?, ?, 'in', ?, 0, 'manual')", [uid, d0, new Date(start)]);
       const sick = await budi.post("/me/leaves", form("sakit", d0, true));
       expect(sick.status).toBe(409);
       expect(sick.body.detail).toMatch(/sudah absen/);
 
-      // tukar shift untuk hari yang sudah diabsen ditolak
+      // a shift swap for a day that already has attendance is rejected
       const swap = await budi.post("/me/swaps", { date: d0, target_user_id: uid + 1, reason: "Ada keperluan" });
       expect(swap.status).toBe(409);
       expect(swap.body.detail).toMatch(/sudah absen|sudah dimulai/);
 
-      // izin/sakit disetujui -> check in hari itu ditolak (ON_LEAVE)
+      // leave/sick leave approved -> check-in that day is rejected (ON_LEAVE)
       await q("DELETE FROM attendances WHERE user_id = ? AND work_date = ?", [uid, d0]);
       await q("INSERT INTO leave_requests (user_id, kind, start_date, end_date, reason, status) VALUES (?, 'sakit', ?, ?, 'Uji', 'approved')", [uid, d0, d0]);
       const sess = await budi.post("/sessions", { purpose: "in" });
       expect(sess.body.detail?.reason_code).toBe("ON_LEAVE");
-      // ... dan Kepala Unit tidak bisa mengoreksi absensi tanggal itu
+      // ... and the Unit Head can't correct attendance on that date
       const corr = await ka.post("/admin/attendance/correct", { user_id: uid, date: d0, check_in: "07:00", reason: "Uji koreksi" });
       expect(corr.status).toBe(409);
       expect(corr.body.detail).toMatch(/disetujui/);
 
-      // pengajuan menunggu, lalu karyawan sempat absen -> persetujuan ditolak, penolakan tetap bisa
+      // request pending, then the staff member checks in -> approval is rejected, rejecting still works
       const p = await budi.post("/me/leaves", form("izin", d12));
       expect(p.status).toBe(201);
       await q("INSERT INTO attendances (user_id, work_date, type, checked_at, late_minutes, source) VALUES (?, ?, 'in', UTC_TIMESTAMP(), 0, 'manual')", [uid, d12]);
@@ -402,14 +466,14 @@ describe("satu tanggal satu keadaan: absensi, izin/sakit, tukar shift", () => {
       expect(approve.body.detail).toMatch(/sudah absen/);
       expect((await ka.post(`/admin/leaves/${p.body.id}/review`, { approve: false, note: "Sudah masuk kerja" })).body.status).toBe("rejected");
 
-      // karyawan membatalkan izin sendiri (menunggu); pembatalan kedua ditolak
+      // staff cancels their own (pending) leave; a second cancellation is rejected
       const c = await budi.post("/me/leaves", form("izin", d14));
       expect(c.status).toBe(201);
       const cancel = await budi.post(`/me/leaves/${c.body.id}/cancel`);
       expect(cancel.status).toBe(200);
       expect(cancel.body.status).toBe("cancelled");
       expect((await budi.post(`/me/leaves/${c.body.id}/cancel`)).status).toBe(409);
-      // tanggal yang dibatalkan bisa diajukan lagi
+      // a cancelled date can be requested again
       expect((await budi.post("/me/leaves", form("izin", d14))).status).toBe(201);
     } finally {
       await reset();
@@ -418,14 +482,14 @@ describe("satu tanggal satu keadaan: absensi, izin/sakit, tukar shift", () => {
   });
 });
 
-describe("jendela absen, tanpa absen pulang, shift yang sudah mulai", () => {
+describe("attendance window, no check-out, shift already started", () => {
   const H = 3600_000;
   const wibOf = (ms: number) => new Date(ms + 7 * H).toISOString();
   const hhmm = (ms: number) => wibOf(ms).slice(11, 16);
   const dayOf = (ms: number) => wibOf(ms).slice(0, 10);
   const hour = new Date(Date.now() + 7 * H).getUTCHours();
 
-  it("check in 2 jam sebelum s.d. 1 jam sesudah mulai; check out 1 jam sebelum s.d. 2 jam sesudah selesai", async () => {
+  it("check-in from 2 hours before to 1 hour after start; check-out from 1 hour before to 2 hours after end", async () => {
     const budi = await as("budi");
     const uid = (await budi.get("/me")).body.user.id;
     await q("UPDATE users SET face_embedding = ? WHERE id = ? AND face_embedding IS NULL", [Buffer.alloc(2048), uid]);
@@ -434,7 +498,7 @@ describe("jendela absen, tanpa absen pulang, shift yang sudah mulai", () => {
       await q("DELETE FROM attendances WHERE user_id = ? AND work_date IN (?, ?, ?)", [uid, ...days]);
       await q("DELETE FROM shift_assignments WHERE user_id = ? AND date IN (?, ?, ?)", [uid, ...days]);
     };
-    // shift 8 jam yang mulai pada instan startMs (tanggal kerja = tanggal mulainya, WIB)
+    // 8-hour shift starting at instant startMs (work date = its start date, WIB)
     const shiftAt = async (startMs: number, checkedIn = false) => {
       await reset();
       const name = `UJI ${hhmm(startMs)}`;
@@ -449,7 +513,7 @@ describe("jendela absen, tanpa absen pulang, shift yang sudah mulai", () => {
       return r.status === 200 ? "OK" : (r.body.detail?.reason_code as string);
     };
     const now = Date.now();
-    // "belum dibuka" / "sudah tutup" hanya bisa diuji bila shift itu jatuh pada tanggal hari ini (bukan lewat tengah malam)
+    // "not open yet" / "already closed" can only be tested when that shift falls on today's date (not across midnight)
     const today = (ms: number) => dayOf(ms) === dayOf(now);
     try {
       if (today(now + 3 * H)) {
@@ -464,7 +528,7 @@ describe("jendela absen, tanpa absen pulang, shift yang sudah mulai", () => {
         await shiftAt(now - 2 * H);
         expect(await tryAbsen("in")).toBe("CHECKIN_CLOSED");
       }
-      // check out (sudah check in): selesai 3 jam lagi -> belum dibuka; selesai 30 mnt lalu -> boleh; selesai 3 jam lalu -> tutup
+      // check-out (already checked in): ends in 3 hours -> not open yet; ended 30 min ago -> allowed; ended 3 hours ago -> closed
       await shiftAt(now - 5 * H, true);
       expect(await tryAbsen("out")).toBe("CHECKOUT_NOT_OPEN");
       await shiftAt(now - 8.5 * H, true);
@@ -472,7 +536,7 @@ describe("jendela absen, tanpa absen pulang, shift yang sudah mulai", () => {
       const start = now - 11 * H;
       await shiftAt(start, true);
       expect(await tryAbsen("out")).toBe("CHECKOUT_CLOSED");
-      // hari itu berstatus "tanpa_pulang" di dasbor, selisih check in = 0 menit
+      // that day has status "tanpa_pulang" (no check-out) in the dashboard, check-in difference = 0 minutes
       const ka = await as("kaFarmasi");
       const d = (await ka.get(`/admin/daily/${uid}?date=${dayOf(start)}`)).body.row;
       expect(d.status).toBe("tanpa_pulang");
@@ -484,7 +548,7 @@ describe("jendela absen, tanpa absen pulang, shift yang sudah mulai", () => {
     }
   });
 
-  it.skipIf(hour < 3 || hour > 19)("Kepala Unit tidak bisa memasang / mengganti shift hari ini yang sudah mulai", async () => {
+  it.skipIf(hour < 3 || hour > 19)("Unit Head can't assign / replace today's shift once it has started", async () => {
     const ka = await as("kaFarmasi");
     const uid = (await (await as("budi")).get("/me")).body.user.id;
     const now = Date.now();
@@ -500,10 +564,10 @@ describe("jendela absen, tanpa absen pulang, shift yang sudah mulai", () => {
     const ids = Object.fromEntries((await q<{ id: number; name: string }>("SELECT id, name FROM shift_types WHERE name LIKE 'UJI %'")).map((r) => [r.name, r.id]));
     try {
       const put = async (shift_type_id: number | null) => (await ka.put("/admin/shifts", { items: [{ user_id: uid, date: d, shift_type_id }] })).body as { updated: number; skipped: number };
-      expect(await put(ids["UJI lewat"])).toEqual({ updated: 0, skipped: 1 }); // mendadak: jam mulai sudah lewat
-      expect(await put(ids["UJI nanti"])).toEqual({ updated: 1, skipped: 0 }); // shift berikutnya masih boleh
+      expect(await put(ids["UJI lewat"])).toEqual({ updated: 0, skipped: 1 }); // last-minute: the start time has passed
+      expect(await put(ids["UJI nanti"])).toEqual({ updated: 1, skipped: 0 }); // a later shift is still allowed
       await q("UPDATE shift_assignments SET shift_type_id = ? WHERE user_id = ? AND date = ?", [ids["UJI lewat"], uid, d]);
-      expect(await put(null)).toEqual({ updated: 0, skipped: 1 }); // shift yang sedang berjalan tidak bisa dihapus / diganti
+      expect(await put(null)).toEqual({ updated: 0, skipped: 1 }); // a shift in progress can't be removed / replaced
     } finally {
       await q("DELETE FROM shift_assignments WHERE user_id = ? AND date = ?", [uid, d]);
       await q("DELETE FROM shift_types WHERE name LIKE 'UJI %'");
@@ -511,24 +575,24 @@ describe("jendela absen, tanpa absen pulang, shift yang sudah mulai", () => {
   });
 });
 
-describe("koreksi absensi (Kepala Unit)", () => {
-  it("Kepala Unit mengisi/mengubah jam, tercatat manual + riwayat + notifikasi; SDM & unit lain ditolak", async () => {
+describe("attendance correction (Unit Head)", () => {
+  it("Unit Head fills in/changes times, recorded as manual + history + notification; HR & other units rejected", async () => {
     const ka = await as("kaFarmasi");
     const budi = await as("budi");
     const budiId = (await budi.get("/me")).body.user.id;
     const d = wib(-2);
     const body = { user_id: budiId, date: d, check_in: "07:05", check_out: "15:10", reason: "Lupa absen, dikonfirmasi rekan" };
-    expect((await (await as("sdm")).post("/admin/attendance/correct", body)).status).toBe(403); // SDM hanya memantau
-    expect((await (await as("kaIgd")).post("/admin/attendance/correct", body)).status).toBe(403); // bukan unitnya
+    expect((await (await as("sdm")).post("/admin/attendance/correct", body)).status).toBe(403); // HR only monitors
+    expect((await (await as("kaIgd")).post("/admin/attendance/correct", body)).status).toBe(403); // not their unit
     expect((await ka.post("/admin/attendance/correct", { ...body, reason: "x" })).status).toBe(422);
-    expect((await ka.post("/admin/attendance/correct", { ...body, date: wib(1) })).status).toBe(422); // belum terjadi
+    expect((await ka.post("/admin/attendance/correct", { ...body, date: wib(1) })).status).toBe(422); // hasn't happened yet
     const r = await ka.post("/admin/attendance/correct", body);
     expect(r.status).toBe(200);
     expect(r.body.row.check_in).toBe("07:05");
     expect(r.body.row.check_out).toBe("15:10");
     expect(r.body.records.every((x: { manual: boolean }) => x.manual)).toBe(true);
     expect(r.body.logs.map((l: { detail: { type: string; after: string } }) => `${l.detail.type}:${l.detail.after}`).sort()).toEqual(["in:07:05", "out:15:10"]);
-    // ubah check out saja; lebih awal dari check in = keesokan harinya (shift malam)
+    // change only check-out; earlier than check-in = the next day (night shift)
     const night = await ka.post("/admin/attendance/correct", { user_id: budiId, date: d, check_out: "06:30", reason: "Shift malam, pulang pagi" });
     expect(night.status).toBe(200);
     const out = night.body.records.find((x: { type: string }) => x.type === "out");
@@ -540,8 +604,8 @@ describe("koreksi absensi (Kepala Unit)", () => {
   });
 });
 
-describe("karyawan massal & laporan", () => {
-  it("aktif / nonaktif massal akun admin; akun sendiri ditolak", async () => {
+describe("bulk staff actions & reports", () => {
+  it("bulk activate / deactivate admin accounts; own account rejected", async () => {
     const sdm = await as("sdm");
     const mk = await sdm.post("/admin/users", {
       employee_code: "massal.uji@example.com",
@@ -552,21 +616,21 @@ describe("karyawan massal & laporan", () => {
       employment_type: "tetap",
     });
     expect(mk.status).toBe(201);
-    expect(mk.body.credentials.temp_password).toBeTruthy(); // kata sandi selalu tampil sekali di dasbor
+    expect(mk.body.credentials.temp_password).toBeTruthy(); // the password is always shown once in the dashboard
     const selfId = (await sdm.get("/me")).body.user.id;
     const off = await sdm.post("/admin/users/bulk-status", { user_ids: [mk.body.user.id, selfId], is_active: false });
     expect(off.status).toBe(200);
     expect(off.body.done).toBe(1);
     expect(off.body.failed[0].id).toBe(selfId);
-    expect((await new Client().post("/auth/web-login", { employee_code: "massal.uji@example.com", password: mk.body.credentials.temp_password })).status).toBe(403); // akun nonaktif
+    expect((await new Client().post("/auth/web-login", { employee_code: "massal.uji@example.com", password: mk.body.credentials.temp_password })).status).toBe(403); // inactive account
     expect((await sdm.post("/admin/users/bulk-status", { user_ids: [mk.body.user.id], is_active: true })).body.done).toBe(1);
     expect((await sdm.post("/admin/users/bulk-reset-password", { user_ids: [selfId] })).status).toBe(400);
     expect((await (await as("kaFarmasi")).post("/admin/users/bulk-status", { user_ids: [mk.body.user.id], is_active: false })).status).toBe(403);
   });
 
-  it("ekspor Excel lalu impor ulang = tidak ada perubahan", async () => {
+  it("Excel export then re-import = no changes", async () => {
     const sdm = await as("sdm");
-    // kolom wajib di template: nomor HP (data seed belum punya)
+    // required column in the template: phone number (seed data doesn't have one yet)
     const rina = (await sdm.get("/admin/users")).body.find((u: { employee_code: string }) => u.employee_code === "20260003");
     expect((await sdm.put(`/admin/users/${rina.id}`, { phone: "+6281277770003" })).status).toBe(200);
     const ex = await fetch(`${BASE}/admin/staff/export?unit=IGD`, { headers: { Cookie: sdm.cookie, "X-Forwarded-For": sdm.ip } });
@@ -580,7 +644,7 @@ describe("karyawan massal & laporan", () => {
     expect(r.body.unchanged).toBeGreaterThan(0);
   });
 
-  it("laporan & ekspor tersimpan di riwayat", async () => {
+  it("reports & exports are saved in the history", async () => {
     const ka = await as("kaFarmasi");
     for (const tab of ["hadir", "req", "jadwal", "kr"]) expect((await ka.get(`/admin/reports?tab=${tab}`)).status).toBe(200);
     const ex = await ka.post("/admin/reports/export", { tab: "hadir", format: "pdf" });
@@ -590,9 +654,9 @@ describe("karyawan massal & laporan", () => {
   });
 });
 
-describe("verifikasi wajah (model ONNX sungguhan)", () => {
-  const photo = path.resolve(__dirname, "fixtures/face.jpg"); // foto uji (bukan data produksi)
-  it("frame hadap-depan semua -> gerakan toleh tidak sesuai (pipeline jalan)", async () => {
+describe("face verification (real ONNX models)", () => {
+  const photo = path.resolve(__dirname, "fixtures/face.jpg"); // test photo (not production data)
+  it("all front-facing frames -> head-turn movement doesn't match (pipeline runs)", async () => {
     const rina = await as("rina");
     const s = await rina.post("/sessions", { purpose: "enroll" });
     expect(s.status).toBe(200);
@@ -611,7 +675,7 @@ describe("verifikasi wajah (model ONNX sungguhan)", () => {
 });
 
 describe("real-time (SSE)", () => {
-  it("perubahan jadwal oleh Kepala Unit sampai ke Admin SDM", async () => {
+  it("schedule change by a Unit Head reaches the HR Admin", async () => {
     const sdm = await as("sdm");
     const ka = await as("kaFarmasi");
     const ctrl = new AbortController();
@@ -636,10 +700,10 @@ describe("real-time (SSE)", () => {
     expect(text).toContain('"unit":"Farmasi Rawat Jalan"');
   });
 
-  it("tersambung ulang: event terlewat dikirim ulang tanpa reset; id dari sebelum API dimulai = reset", async () => {
+  it("reconnect: missed events are replayed without reset; an id from before the API started = reset", async () => {
     const sdm = await as("sdm");
     const ka = await as("kaFarmasi");
-    // baca aliran sampai event "ready" (berisi id kursor)
+    // read the stream until the "ready" event (contains the cursor id)
     const head = async (last?: string) => {
       const ctrl = new AbortController();
       const res = await fetch(`${BASE}/events`, { headers: { Cookie: sdm.cookie, ...(last ? { "Last-Event-ID": last } : {}) }, signal: ctrl.signal });
@@ -652,7 +716,7 @@ describe("real-time (SSE)", () => {
     };
     const first = await head();
     expect(first.text).not.toContain("event: reset");
-    await ka.put("/admin/shifts", { items: [] }); // terjadi saat "terputus"
+    await ka.put("/admin/shifts", { items: [] }); // happens while "disconnected"
     const again = await head(first.cursor);
     expect(again.text).not.toContain("event: reset");
     expect(again.text).toContain('"topic":"schedule"');
@@ -661,8 +725,8 @@ describe("real-time (SSE)", () => {
   });
 });
 
-describe("NIK, lupa kata sandi karyawan, Kepala Unit 2 unit", () => {
-  it("NIK karyawan hanya angka", async () => {
+describe("employee ID (NIK), staff forgot password, Unit Head of 2 units", () => {
+  it("staff employee ID (NIK) is digits only", async () => {
     const sdm = await as("sdm");
     const base = { name: "NIK Uji", phone: "+6281200000911", role: "staff", employment_type: "magang", unit: "IGD", institution: "Kampus Uji", password: "nikuji123" };
     const bad = await sdm.post("/admin/users", { ...base, employee_code: "2026.BT.01", email: "nik.uji@example.com" });
@@ -671,7 +735,7 @@ describe("NIK, lupa kata sandi karyawan, Kepala Unit 2 unit", () => {
     expect((await sdm.post("/admin/users", { ...base, employee_code: "20269011", email: "nik.uji@example.com" })).status).toBe(201);
   });
 
-  it("lupa kata sandi: email tak terdaftar ditolak; kata sandi baru lewat antrean, dikirim ulang sama, dibatasi 2 menit & 3x/24 jam", async () => {
+  it("forgot password: unregistered email rejected; new password via queue, resent unchanged, limited to 2 minutes & 3x/24 hours", async () => {
     const c = new Client();
     const rows = (email: string) =>
       q<{ id: number; kind: string; token_hash: string; used_at: string | null }>(
@@ -681,30 +745,30 @@ describe("NIK, lupa kata sandi karyawan, Kepala Unit 2 unit", () => {
     const unknown = await c.post("/auth/app-forgot", { identifier: "tidak.ada@example.com" });
     expect(unknown.status).toBe(404);
     expect(unknown.body.detail).toBe("Email tidak ditemukan.");
-    expect((await c.post("/auth/app-forgot", { identifier: "sdm@example.com" })).status).toBe(404); // akun admin: bukan aplikasi karyawan
-    expect((await c.post("/auth/forgot", { identifier: "budi@example.com" })).status).toBe(404); // dasbor hanya Admin SDM / Kepala Unit
+    expect((await c.post("/auth/app-forgot", { identifier: "sdm@example.com" })).status).toBe(404); // admin account: not the staff app
+    expect((await c.post("/auth/forgot", { identifier: "budi@example.com" })).status).toBe(404); // dashboard is only for HR Admin / Unit Head
     expect(await rows("sdm@example.com")).toHaveLength(0);
 
     const [u] = await q<{ id: number }>("SELECT id FROM users WHERE email = ?", ["nik.uji@example.com"]);
-    // waktu permintaan sebelumnya dimundurkan (pengganti menunggu 2 menit)
+    // the previous request time is moved back (instead of waiting 2 minutes)
     const later = () => q("UPDATE audit_logs SET created_at = DATE_SUB(created_at, INTERVAL 3 MINUTE) WHERE action = 'password_forgot' AND target_id = ?", [u.id]);
     expect((await c.post("/auth/app-forgot", { identifier: "nik.uji@example.com" })).status).toBe(200);
     const first = await rows("nik.uji@example.com");
-    expect(first).toHaveLength(1); // masuk antrean (dikirim di latar belakang + cron)
+    expect(first).toHaveLength(1); // queued (sent in the background + cron)
     const gap = await c.post("/auth/app-forgot", { identifier: "nik.uji@example.com" });
     expect(gap.status).toBe(429);
     expect(gap.body.detail).toMatch(/2 menit/);
 
-    // anggap email pertama terkirim berisi "KataBaru123" (disegel dengan kunci yang sama seperti API)
+    // assume the first email sent contained "KataBaru123" (sealed with the same key as the API)
     const sealed = sealResetPassword("KataBaru123");
     await q("UPDATE password_resets SET kind = 'pw', token_hash = ? WHERE id = ?", [sealed, first[0].id]);
-    // kata sandi lama tetap berlaku: orang lain yang menekan "Lupa kata sandi" tidak mengunci akun
+    // the old password stays valid: someone else pressing "Lupa kata sandi" (Forgot password) doesn't lock the account
     const old = await new Client().post("/auth/app-login", { employee_code: "20269011", password: "nikuji123" });
     expect(old.status).toBe(200);
     await later();
     expect((await c.post("/auth/app-forgot", { identifier: "nik.uji@example.com" })).status).toBe(200);
     const again = await rows("nik.uji@example.com");
-    expect(again).toHaveLength(1); // permintaan ulang = kata sandi yang SAMA dikirim lagi
+    expect(again).toHaveLength(1); // a repeated request = the SAME password is sent again
     expect(again[0].id).toBe(first[0].id);
     expect(again[0].token_hash).toBe(sealed);
     expect(again[0].kind).not.toBe("pw");
@@ -715,7 +779,7 @@ describe("NIK, lupa kata sandi karyawan, Kepala Unit 2 unit", () => {
     expect(daily.status).toBe(429);
     expect(daily.body.detail).toMatch(/3 permintaan per 24 jam/);
 
-    // masuk dengan kata sandi baru -> wajib membuat kata sandi sendiri; setelahnya kata sandi dari email tidak dikirim ulang
+    // sign in with the new password -> must create their own password; after that the emailed password is not resent
     const app = new Client();
     const login = await app.post("/auth/app-login", { employee_code: "20269011", password: "KataBaru123" });
     expect(login.status).toBe(200);
@@ -723,11 +787,11 @@ describe("NIK, lupa kata sandi karyawan, Kepala Unit 2 unit", () => {
     expect((await app.get("/me/summary")).status).toBe(403);
     expect((await app.post("/me/password", { old_password: "KataBaru123", new_password: "Sendiri12345" })).status).toBe(204);
     expect((await rows("nik.uji@example.com")).every((r) => r.used_at !== null)).toBe(true);
-    expect((await new Client().post("/auth/app-login", { employee_code: "20269011", password: "nikuji123" })).status).toBe(401); // kata sandi lama berakhir setelah kata sandi sementara dipakai
+    expect((await new Client().post("/auth/app-login", { employee_code: "20269011", password: "nikuji123" })).status).toBe(401); // the old password expires once the temporary password is used
     expect((await new Client().post("/auth/app-login", { employee_code: "20269011", password: "Sendiri12345" })).body.must_change_password).toBe(false);
   });
 
-  it("satu unit bisa punya beberapa Kepala Unit; satu Kepala Unit bisa memimpin banyak unit", async () => {
+  it("a unit can have several Unit Heads; a Unit Head can lead many units", async () => {
     const sdm = await as("sdm");
     type U = { id: number; name: string; heads: { id: number; name: string }[]; head_name: string | null };
     const units = (await sdm.get("/admin/units")).body as U[];
@@ -735,7 +799,7 @@ describe("NIK, lupa kata sandi karyawan, Kepala Unit 2 unit", () => {
     const igd = units.find((u) => u.name === "IGD")!;
     expect(rm.heads.map((h) => h.name)).toEqual(["Dewi Anggraini"]);
     const kaId = (await (await as("kaFarmasi")).get("/me")).body.user.id;
-    // Kepala Farmasi ditambahkan ke Rekam Medis; kepala lama (Dewi) tetap
+    // the Pharmacy Head is added to Medical Records; the existing head (Dewi) stays
     const both = await sdm.put(`/admin/units/${rm.id}`, { name: rm.name, head_user_ids: [...rm.heads.map((h) => h.id), kaId] });
     expect(both.status).toBe(200);
     expect((both.body as U).heads.map((h) => h.name).sort()).toEqual(["Dewi Anggraini", "apt. Lina Marpaung"]);
@@ -747,13 +811,13 @@ describe("NIK, lupa kata sandi karyawan, Kepala Unit 2 unit", () => {
     expect((await ka.get("/me")).body.user.head_units).toEqual(["Farmasi Rawat Jalan", "Rekam Medis"]);
     const staffUnits = new Set(((await ka.get("/admin/users")).body as { unit: string }[]).map((u) => u.unit));
     expect([...staffUnits].sort()).toEqual(["Farmasi Rawat Jalan", "Rekam Medis"]);
-    // tanpa pilihan unit = semua unit yang dipimpin (panel "Semua unit")
+    // no unit selected = all units they lead (the "Semua unit" (All units) panel)
     const idx = (await ka.get("/admin/schedule/index")).body as { unit: string }[];
     expect([...new Set(idx.map((r) => r.unit))].sort()).toEqual(["Farmasi Rawat Jalan", "Rekam Medis"]);
     expect((await ka.get("/admin/dashboard")).status).toBe(200);
     expect(((await ka.get("/admin/units")).body as unknown[]).length).toBe(2);
     expect((await ka.get("/admin/schedule/index?unit=Rekam%20Medis")).body.every((r: { unit: string }) => r.unit === "Rekam Medis")).toBe(true);
-    // pengajuan staff Rekam Medis bisa diputuskan kedua kepala
+    // a Medical Records staff request can be decided by both heads
     const fd = new FormData();
     fd.append("kind", "izin");
     fd.append("start_date", wib(40));
@@ -765,23 +829,23 @@ describe("NIK, lupa kata sandi karyawan, Kepala Unit 2 unit", () => {
     expect(lv.status).toBe(201);
     expect((await ka.get(`/admin/leaves/${lv.body.id}`)).body.can_review).toBe(true);
     expect((await dewi.get(`/admin/leaves/${lv.body.id}`)).body.can_review).toBe(true);
-    // tanpa batas: unit ketiga untuk Kepala Farmasi juga boleh
+    // no limit: a third unit for the Pharmacy Head is also allowed
     const third = await sdm.put(`/admin/units/${igd.id}`, { name: igd.name, head_user_ids: [...igd.heads.map((h) => h.id), kaId] });
     expect(third.status).toBe(200);
     expect((await (await as("kaFarmasi")).get("/me")).body.user.head_units).toEqual(["Farmasi Rawat Jalan", "IGD", "Rekam Medis"]);
     expect((await sdm.put(`/admin/units/${igd.id}`, { name: igd.name, head_user_ids: igd.heads.map((h) => h.id) })).status).toBe(200);
-    // unit baru wajib punya Kepala Unit; akun Admin SDM bukan Kepala Unit
+    // a new unit must have a Unit Head; an HR Admin account is not a Unit Head
     expect((await sdm.post("/admin/units", { name: "Unit Tanpa Kepala" })).status).toBe(422);
     const sdmId = (await sdm.get("/me")).body.user.id;
     expect((await sdm.post("/admin/units", { name: "Unit Salah Kepala", head_user_ids: [sdmId] })).status).toBe(422);
-    // kembalikan seperti semula
+    // restore the original state
     expect((await sdm.put(`/admin/units/${rm.id}`, { name: rm.name, head_user_ids: rm.heads.map((h) => h.id) })).status).toBe(200);
     expect((await (await as("kaFarmasi")).get("/me")).body.user.head_units).toEqual(["Farmasi Rawat Jalan"]);
   });
 });
 
-describe("aplikasi karyawan: rekap sendiri & profil", () => {
-  it("rekap kehadiran sendiri + unduh PDF/Excel", async () => {
+describe("staff app: own summary & profile", () => {
+  it("own attendance summary + PDF/Excel download", async () => {
     const budi = await as("budi");
     const from = wib(-30);
     const to = wib(0);
@@ -799,7 +863,7 @@ describe("aplikasi karyawan: rekap sendiri & profil", () => {
     expect(xlsx.headers.get("content-type")).toMatch(/spreadsheet/);
   });
 
-  it("nama karyawan tidak bisa diubah sendiri; email & HP bisa", async () => {
+  it("staff can't change their own name; email & phone can be changed", async () => {
     const budi = await as("budi");
     const me = (await budi.get("/me")).body.user;
     expect((await budi.put("/me/profile", { name: "Nama Baru", email: me.email, phone: me.phone })).status).toBe(403);
@@ -810,7 +874,7 @@ describe("aplikasi karyawan: rekap sendiri & profil", () => {
   });
 });
 
-describe("dokumen: file perusahaan & file karyawan", () => {
+describe("documents: company files & staff files", () => {
   const PDF = "%PDF-1.4\n%%EOF\n";
   const upload = (blobs: [string, string][], category?: number) => {
     const fd = new FormData();
@@ -820,7 +884,7 @@ describe("dokumen: file perusahaan & file karyawan", () => {
   };
   const tomorrow = () => wib(1);
 
-  it("file perusahaan: Admin SDM mengelola, Kepala Unit membaca, karyawan sesuai kriteria", async () => {
+  it("company files: HR Admin manages, Unit Head reads, staff according to criteria", async () => {
     const [sdm, ka, budi, rina] = await Promise.all([as("sdm"), as("kaFarmasi"), as("budi"), as("rina")]);
     const all = await sdm.post("/admin/folders", { name: "SOP Umum", units: [], employment_types: [] });
     expect(all.status).toBe(201);
@@ -832,7 +896,7 @@ describe("dokumen: file perusahaan & file karyawan", () => {
     const later = await sdm.post("/admin/folders", { name: "Pengumuman Bulan Depan", available_from: tomorrow() });
     expect(later.status).toBe(201);
 
-    // hanya Admin SDM yang mengubah
+    // only the HR Admin makes changes
     expect((await ka.post("/admin/folders", { name: "X" })).status).toBe(403);
     expect((await ka.post(`/admin/folders/${all.body.id}/files`, upload([[PDF, "a.pdf"]]))).status).toBe(403);
     expect((await budi.get("/admin/folders")).status).toBe(403);
@@ -857,14 +921,14 @@ describe("dokumen: file perusahaan & file karyawan", () => {
     expect((await rina.get(`/files/${igdFile.id}`)).status).toBe(404);
   });
 
-  it("file karyawan: diunggah Admin SDM, dibaca pemiliknya dan Kepala Unit unitnya saja", async () => {
+  it("staff files: uploaded by HR Admin, readable only by the owner and their unit's Unit Head", async () => {
     const [sdm, ka, kaIgd, budi, rina] = await Promise.all([as("sdm"), as("kaFarmasi"), as("kaIgd"), as("budi"), as("rina")]);
     const budiId = (await budi.get("/me")).body.user.id;
     const cats = (await sdm.get("/admin/file-categories")).body as { id: number; name: string }[];
     const str = cats.find((c) => c.name === "STR / SIP")!;
     expect(str).toBeTruthy();
 
-    expect((await sdm.post(`/admin/staff/${budiId}/files`, upload([[PDF, "str.pdf"]]))).status).toBe(422); // tanpa kategori
+    expect((await sdm.post(`/admin/staff/${budiId}/files`, upload([[PDF, "str.pdf"]]))).status).toBe(422); // without a category
     const r = await sdm.post(`/admin/staff/${budiId}/files`, upload([[PDF, "STR Budi.pdf"]], str.id));
     expect(r.status).toBe(201);
     const file = r.body[0];
@@ -879,7 +943,7 @@ describe("dokumen: file perusahaan & file karyawan", () => {
     expect((await kaIgd.get(`/admin/staff/${budiId}/files`)).status).toBe(403);
     expect((await kaIgd.get(`/files/${file.id}`)).status).toBe(404);
 
-    // kategori yang masih dipakai tidak bisa dihapus
+    // a category still in use can't be deleted
     expect((await sdm.del(`/admin/file-categories/${str.id}`)).status).toBe(409);
     const renamed = await sdm.put(`/admin/files/${file.id}`, { name: "STR 2026", category_id: str.id });
     expect(renamed.body.name).toBe("STR 2026");
@@ -887,7 +951,7 @@ describe("dokumen: file perusahaan & file karyawan", () => {
     expect((await budi.get(`/files/${file.id}`)).status).toBe(404);
   });
 
-  it("format & isi file diperiksa", async () => {
+  it("file format & content are checked", async () => {
     const sdm = await as("sdm");
     const f = (await sdm.post("/admin/folders", { name: "Uji Format" })).body;
     expect((await sdm.post(`/admin/folders/${f.id}/files`, upload([["bukan pdf", "palsu.pdf"]]))).status).toBe(422);

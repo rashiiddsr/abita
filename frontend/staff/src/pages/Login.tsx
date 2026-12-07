@@ -4,6 +4,8 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "../lib/nav";
 import { AbitaMark, OrgLogo } from "../components/brand";
 import { useHelpdesk } from "../components/helpdesk";
+import { AppFooter } from "../components/footer";
+import { GoogleSignIn } from "../components/google-signin";
 import { GradientHeader } from "../components/shell";
 import { Card, cx, Field, inputCls, PrimaryButton, Spinner } from "../components/ui";
 import { ApiError, api, errMsg } from "../lib/api";
@@ -33,6 +35,20 @@ export function LoginPage() {
 
   const me = useMe();
 
+  async function google(credential: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const u = await api<User>("/auth/app-google-login", { body: { credential, remember } });
+      qc.clear();
+      nav(u.must_change_password ? "/change-password" : "/dashboard", { replace: true });
+    } catch (err) {
+      setError(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!ident.trim() || !pw) return setError("Isi email/NIK dan kata sandi.");
@@ -43,7 +59,7 @@ export function LoginPage() {
       try {
         localStorage.setItem(LAST, ident.trim());
       } catch {
-        /* abaikan */
+        /* ignore */
       }
       qc.clear();
       if (u.must_change_password) holdLoginPassword(pw);
@@ -55,7 +71,7 @@ export function LoginPage() {
     }
   }
 
-  // sudah masuk (mis. ikon layar utama dibuka lagi di halaman ini): langsung ke aplikasi, tidak perlu masuk ulang
+  // already signed in (e.g. the home-screen icon reopened on this page): go straight to the app, no need to log in again
   if (me.data?.user.role === "staff") return <Navigate to="/dashboard" replace />;
   if (me.error instanceof ApiError && me.error.status === 403 && /buat kata sandi baru/i.test(me.error.message)) return <Navigate to="/change-password" replace />;
   if (me.isPending)
@@ -105,6 +121,7 @@ export function LoginPage() {
             <PrimaryButton type="submit" loading={busy}>
               {busy ? "Memproses…" : "Masuk"}
             </PrimaryButton>
+            <GoogleSignIn clientId={cfg.data?.google_client_id} onCredential={google} disabled={busy} />
             <Link to="/forgot-password" className="mx-auto py-1 text-[14px] font-bold text-brand">
               Lupa kata sandi?
             </Link>
@@ -113,6 +130,7 @@ export function LoginPage() {
         <button type="button" onClick={help.openHelp} className="mx-auto mt-5 block text-[14px] text-muted">
           Kesulitan masuk? <span className="font-bold text-brand">Hubungi bantuan</span>
         </button>
+        <AppFooter className="mt-8" />
         {help.sheet}
       </div>
     </div>

@@ -10,9 +10,9 @@ export function cx(...c: (string | number | false | null | undefined)[]) {
   return c.filter((x) => typeof x === "string" && x).join(" ");
 }
 
-// ------------------------------------------------------------------ kartu & teks
+// ------------------------------------------------------------------ cards & text
 
-/** `enterScope`: kolom isian di kartu ini satu kelompok (Enter = kolom berikutnya, terakhir = tombol data-submit). */
+/** `enterScope`: the card's fields form one group (Enter = next field, last = the data-submit button). */
 export function Card({ className, children, onClick, enterScope }: { className?: string; children: ReactNode; onClick?: () => void; enterScope?: boolean }) {
   return (
     <div onClick={onClick} data-enter-scope={enterScope || undefined} className={cx("rounded-xl border border-line bg-card shadow-card", className)}>
@@ -33,8 +33,8 @@ export function CardTitle({ title, sub, action }: { title: ReactNode; sub?: Reac
   );
 }
 
-/** Baris aksi halaman (judul halaman sudah tampil di navbar). */
-/** Baris atas halaman: tab utama di kiri (PillTabs), aksi di kanan. Judul ada di navbar. */
+/** Page action row (the page title is already shown in the navbar). */
+/** Top row of the page: main tabs on the left (PillTabs), actions on the right. The title is in the navbar. */
 export function PageHeader({ left, action }: { title?: string; sub?: string; left?: ReactNode; action?: ReactNode }) {
   if (!left && !action) return null;
   return (
@@ -94,7 +94,7 @@ export function GreyTag({ children, icon }: { children: ReactNode; icon?: ReactN
   );
 }
 
-/** Tab filter berbentuk segmen (pengganti chip bulat). */
+/** Segmented filter tabs (replacing round chips). */
 export function Chip({ active, label, count, dot, icon, onClick }: { active: boolean; label: string; count?: number | string; dot?: string; icon?: ReactNode; onClick: () => void }) {
   return (
     <button
@@ -185,7 +185,7 @@ export function Select({ value, onChange, options, className, big }: { value: st
   );
 }
 
-/** Filter unit halaman terkunci mengikuti pilihan unit di sidebar (Admin SDM). */
+/** Page unit filter locked to the sidebar unit picker (HR Admin). */
 export function LockedScope({ label }: { label: string }) {
   return (
     <span title="Mengikuti filter unit di sidebar" className="flex h-9 cursor-not-allowed items-center gap-1.5 rounded-lg border border-line bg-soft px-2.5 text-[13px] text-muted">
@@ -246,7 +246,7 @@ export function Checkbox({ on, onChange, children }: { on: boolean; onChange: ()
   );
 }
 
-/** Kotak centang baris tabel (pilih banyak); `some` = sebagian terpilih (header "pilih semua"). */
+/** Table row checkbox (multi-select); `some` = partially selected ("select all" header). */
 export function SelectBox({ on, some, onClick, label, disabled }: { on: boolean; some?: boolean; onClick: () => void; label: string; disabled?: boolean }) {
   return (
     <button
@@ -261,15 +261,15 @@ export function SelectBox({ on, some, onClick, label, disabled }: { on: boolean;
   );
 }
 
-// ------------------------------------------------------------------ urutkan tabel
+// ------------------------------------------------------------------ table sorting
 
 export type SortState<K extends string> = { key: K; dir: "asc" | "desc" } | null;
 type SortValue = string | number | null | undefined;
 const collator = new Intl.Collator("id", { numeric: true, sensitivity: "base" });
 
 /**
- * Urutan baris tabel lewat klik judul kolom: A–Z / kecil–besar → Z–A / besar–kecil → urutan bawaan.
- * Nilai kosong selalu di bawah. Urutkan SEBELUM dipotong per halaman.
+ * Table row sorting by clicking column headers: A–Z / low–high → Z–A / high–low → default order.
+ * Empty values always go last. Sort BEFORE paginating.
  */
 export function useSort<T, K extends string>(rows: T[], by: Record<K, (r: T) => SortValue>) {
   const [sort, setSort] = useState<SortState<K>>(null);
@@ -290,7 +290,7 @@ export function useSort<T, K extends string>(rows: T[], by: Record<K, (r: T) => 
   return { sorted, sort, toggle };
 }
 
-/** Judul kolom yang bisa diklik untuk mengurutkan (lihat useSort). */
+/** Clickable column header for sorting (see useSort). */
 export function SortHead<K extends string>({ label, k, sort, onSort, align }: { label: string; k: K; sort: SortState<K>; onSort: (k: K) => void; align?: "right" }) {
   const on = sort?.key === k;
   const Icon = !on ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
@@ -308,7 +308,7 @@ export function SortHead<K extends string>({ label, k, sort, onSort, align }: { 
   );
 }
 
-// ------------------------------------------------------------------ tombol
+// ------------------------------------------------------------------ buttons
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "outline" | "soft" | "danger" | "ghost" | "dangerOutline";
@@ -402,13 +402,13 @@ export function Avatar({
   );
 }
 
-// ------------------------------------------------------------------ status kosong / skeleton
+// ------------------------------------------------------------------ empty state / skeleton
 
 export function Skel({ className, style }: { className?: string; style?: React.CSSProperties }) {
   return <span className={cx("block rounded-md bg-skel", className)} style={style} />;
 }
 
-/** Ilustrasi kosong: dokumen + kaca pembesar, mengikuti warna tema. */
+/** Empty illustration: document + magnifying glass, following theme colors. */
 function EmptyArt({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 72 72" fill="none" aria-hidden className="text-faint">
@@ -420,7 +420,7 @@ function EmptyArt({ size }: { size: number }) {
   );
 }
 
-/** Keadaan kosong standar untuk tabel & daftar. */
+/** Standard empty state for tables & lists. */
 export function Empty({ title = "Tidak ada data", action, compact }: { title?: string; action?: ReactNode; compact?: boolean }) {
   return (
     <div className={cx("flex flex-col items-center gap-2 px-6 text-center", compact ? "py-7" : "py-12")}>
@@ -448,7 +448,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   );
 }
 
-/** Pagination sisi klien: "1–20 dari 57" + navigasi halaman. */
+/** Client-side pagination: "1–20 dari 57" + page navigation. */
 export function Pager({ page, total, perPage, onPage }: { page: number; total: number; perPage: number; onPage: (p: number) => void }) {
   const pages = Math.max(1, Math.ceil(total / perPage));
   if (total === 0) return null;
@@ -498,8 +498,8 @@ export function Modal({ open, onClose, children, width = 440, top = 110 }: { ope
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [open, onClose]);
-  // buka: kolom pertama langsung aktif (hanya mouse/keyboard; di layar sentuh tidak memunculkan keyboard),
-  // halaman di belakang tidak ikut tergulir; tutup: fokus kembali ke tombol pembuka
+  // open: the first field gets focus (mouse/keyboard only; on touch screens it doesn't raise the keyboard),
+  // the page behind doesn't scroll; close: focus returns to the opening button
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
@@ -572,7 +572,7 @@ export function Drawer({ open, onClose, title, children, footer }: { open: boole
   );
 }
 
-// ------------------------------------------------------------------ verifikasi (Lokasi / Wajah)
+// ------------------------------------------------------------------ verification (Location / Face)
 
 export function VerifMark({ ok, label, tip }: { ok: boolean; label: string; tip?: string }) {
   return (

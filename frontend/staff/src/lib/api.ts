@@ -1,4 +1,4 @@
-/** Klien API backend (/api/v1) dengan autentikasi cookie sesi httpOnly. */
+/** Backend API client (/api/v1) with httpOnly session cookie authentication. */
 
 export class ApiError extends Error {
   constructor(
@@ -30,7 +30,7 @@ function detailOf(body: unknown, fallback: string): { msg: string; code?: string
   return { msg: fallback };
 }
 
-/** Dipanggil saat sesi habis (401) agar aplikasi kembali ke layar masuk. */
+/** Called when the session expires (401) so the app returns to the login screen. */
 export const onUnauthorized: { fn: (() => void) | null } = { fn: null };
 
 export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; query?: Query } = {}): Promise<T> {
@@ -40,7 +40,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
       method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
       headers: opts.body !== undefined && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : undefined,
       body: opts.body instanceof FormData ? opts.body : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-      credentials: "include", // backend dapat berada di origin lain
+      credentials: "include", // the backend may be on another origin
       cache: "no-store",
     });
   } catch {

@@ -1,4 +1,4 @@
-/** Peta lokasi presensi (tile statis, tanpa library) dan tampilan kamera verifikasi wajah. */
+/** Attendance location map (static tiles, no library) and the face verification camera view. */
 import { Building2, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CHALLENGE_TEXT } from "../lib/face/challenge";
@@ -8,7 +8,7 @@ import type { Fix } from "../lib/location";
 import type { Office } from "../lib/types";
 import { cx } from "./ui";
 
-// ------------------------------------------------------------------ peta
+// ------------------------------------------------------------------ map
 
 const TILE = (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
 function project(lat: number, lon: number, z: number) {
@@ -18,7 +18,7 @@ function project(lat: number, lon: number, z: number) {
 }
 const mpp = (lat: number, z: number) => (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** z;
 
-/** Peta kantor + radius + titik pengguna; zoom dipilih agar keduanya terlihat. */
+/** Office map + radius + user dot; zoom is chosen so both are visible. */
 export function LocationMap({ office, fix, outside, distance }: { office: Office; fix: Fix | null; outside: boolean; distance: number | null }) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -30,7 +30,7 @@ export function LocationMap({ office, fix, outside, distance }: { office: Office
     return () => ro.disconnect();
   }, []);
   const { w, h } = size;
-  // pusat di tengah kantor & pengguna, zoom maksimum yang memuat radius dan titik pengguna
+  // center between office & user, max zoom that fits both the radius and the user dot
   const cLat = fix ? (office.lat + fix.lat) / 2 : office.lat;
   const cLng = fix ? (office.lng + fix.lng) / 2 : office.lng;
   let z = 18;
@@ -84,11 +84,11 @@ export function LocationMap({ office, fix, outside, distance }: { office: Office
   );
 }
 
-// ------------------------------------------------------------------ kamera
+// ------------------------------------------------------------------ camera
 
 type V = ReturnType<typeof useVerifier>;
 
-/** Kotak kamera gelap: sudut bingkai cyan, oval panduan, garis pindai, instruksi gerakan saat berjalan. */
+/** Dark camera box: cyan frame corners, guide oval, scan line, movement instructions while running. */
 export function FaceCamera({ v, className }: { v: V; className?: string }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -96,7 +96,7 @@ export function FaceCamera({ v, className }: { v: V; className?: string }) {
     if (el && v.video && v.video.parentElement !== el) el.appendChild(v.video);
   }, [v.video]);
   const running = v.stage === "running";
-  // kamera sudah tampil tapi pemindai wajah masih dimuat: cukup label kecil, wajah tetap terlihat
+  // camera is showing but the face scanner is still loading: just a small label, face stays visible
   const warming = v.stage === "starting" && !!v.video;
   const busy = (v.stage === "starting" && !warming) || v.stage === "preparing" || v.stage === "submitting";
   const tone = running && v.hint ? "#FBBF24" : "#5FE3EE";
@@ -108,7 +108,7 @@ export function FaceCamera({ v, className }: { v: V; className?: string }) {
           <span className="h-[118px] w-[92px] rounded-[60px] bg-[#3A4752]" />
         </div>
       )}
-      {/* bingkai */}
+      {/* frame */}
       <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
         {[
           "M8 22 V10 Q8 8 10 8 H22",

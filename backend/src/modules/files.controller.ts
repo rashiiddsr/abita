@@ -1,7 +1,7 @@
 /**
- * Dokumen.
- * - File perusahaan: folder berkriteria (unit, tipe karyawan, tanggal tampil). Admin SDM mengelola; Kepala Unit membaca.
- * - File karyawan: per orang dan berkategori. Admin SDM mengunggah; Kepala Unit membaca karyawan unitnya; karyawan membaca miliknya.
+ * Documents.
+ * - Company files: folders with criteria (unit, employment type, visibility date). HR Admin manages; Unit Head reads.
+ * - Staff files: per person and categorized. HR Admin uploads; Unit Head reads their unit's staff; staff read their own.
  */
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Res, UploadedFiles, UseInterceptors } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
@@ -69,7 +69,7 @@ async function folderValues(body: z.output<typeof FolderIn>, prev: FileFolder | 
     employmentTypes: [...new Set(body.employment_types)],
     reminderDate: reminder,
     reminderMessage: reminder ? body.reminder_message || null : null,
-    // tanggal pengingat diganti: kirim lagi pada tanggal baru
+    // reminder date changed: send again on the new date
     ...(reminder !== (prev?.reminderDate ?? null) ? { reminderSentAt: null } : {}),
   };
 }
@@ -87,7 +87,7 @@ async function removeFiles(rows: StoredFile[]) {
   for (const r of rows) await removeStored(r.path);
 }
 
-/** Nama aman untuk folder/file di dalam ZIP (karakter terlarang di Windows diganti). */
+/** Safe name for folders/files inside the ZIP (characters forbidden on Windows are replaced). */
 const safeName = (s: string) =>
   s
     .replace(/[\\/:*?"<>|\x00-\x1f]/g, "_")
@@ -95,7 +95,7 @@ const safeName = (s: string) =>
     .trim()
     .slice(0, 120) || "_";
 
-/** Syarat file karyawan dalam jangkauan akun (+ filter unit / kategori). */
+/** Conditions for staff files within the account's scope (+ unit / category filter). */
 function staffFileConds(me: User, unit: string | undefined, category: string | undefined): SQL[] {
   const conds: SQL[] = [eq(users.role, "staff")];
   const scope = unitFilter(me, unit);
@@ -104,16 +104,16 @@ function staffFileConds(me: User, unit: string | undefined, category: string | u
   return conds;
 }
 
-/** Nama unduhan: ASCII untuk browser lama, UTF-8 (RFC 5987) untuk sisanya. */
+/** Download name: ASCII for old browsers, UTF-8 (RFC 5987) for the rest. */
 function disposition(kind: "inline" | "attachment", name: string) {
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
   return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
-@ApiTags("Dokumen")
+@ApiTags("Documents")
 @Controller()
 export class FilesController {
-  // ------------------------------------------------------------------ file perusahaan (dasbor)
+  // ------------------------------------------------------------------ company files (dashboard)
 
   @Get("admin/folders")
   @Roles("monitor")
@@ -154,7 +154,7 @@ export class FilesController {
     return (await foldersOut([await folderOr404(id)]))[0];
   }
 
-  /** Hapus folder beserta semua filenya. */
+  /** Delete a folder along with all its files. */
   @Delete("admin/folders/:id")
   @Roles("hr")
   @HttpCode(204)
@@ -176,7 +176,7 @@ export class FilesController {
   @Post("admin/folders/:id/files")
   @Roles("hr")
   @Returns(FileOut, { list: true, status: 201 })
-  @Upload({ files: "files", notify: "true | false: beri tahu penerima (default true)" }, ["files"])
+  @Upload({ files: "files", notify: "true | false: notify recipients (default true)" }, ["files"])
   @UseInterceptors(uploads())
   async uploadCompany(@Param("id", IdPipe) id: number, @Body({ schema: FileUploadIn }) body: z.output<typeof FileUploadIn>, @UploadedFiles() list: UploadFile[] | undefined, @Me() me: User) {
     const folder = await folderOr404(id);
@@ -187,7 +187,7 @@ export class FilesController {
     return filesOut(saved);
   }
 
-  // ------------------------------------------------------------------ kategori file karyawan
+  // ------------------------------------------------------------------ staff file categories
 
   @Get("admin/file-categories")
   @Roles("monitor")
@@ -231,7 +231,7 @@ export class FilesController {
     await audit(me, "file_category.delete", "file_category", id, { name: c.name });
   }
 
-  // ------------------------------------------------------------------ file karyawan (dasbor)
+  // ------------------------------------------------------------------ staff files (dashboard)
 
   @Get("admin/staff/:id/files")
   @Roles("monitor")
@@ -244,7 +244,7 @@ export class FilesController {
   @Post("admin/staff/:id/files")
   @Roles("hr")
   @Returns(FileOut, { list: true, status: 201 })
-  @Upload({ category_id: "id kategori file", files: "files", notify: "true | false: beri tahu karyawan (default true)" }, ["category_id", "files"])
+  @Upload({ category_id: "file category id", files: "files", notify: "true | false: notify the staff member (default true)" }, ["category_id", "files"])
   @UseInterceptors(uploads())
   async uploadStaff(@Param("id", IdPipe) id: number, @Body({ schema: FileUploadIn }) body: z.output<typeof FileUploadIn>, @UploadedFiles() list: UploadFile[] | undefined, @Me() me: User) {
     const u = await getUser(id);
@@ -260,7 +260,7 @@ export class FilesController {
     return filesOut(saved);
   }
 
-  /** Semua file karyawan dalam jangkauan (Kepala Unit: unit yang dipimpinnya), disaring per unit, kategori, dan kata kunci. */
+  /** All staff files in scope (Unit Head: the units they lead), filtered by unit, category, and keyword. */
   @Get("admin/files")
   @Roles("monitor")
   @Returns(FileOut, { list: true })
@@ -278,7 +278,7 @@ export class FilesController {
     return filesOut(rows.map((r) => r.f));
   }
 
-  /** Excel: jumlah file per kategori untuk setiap karyawan aktif (termasuk yang belum punya file). */
+  /** Excel: file count per category for every active staff member (including those with no files). */
   @Get("admin/files/report")
   @Roles("monitor")
   async report(@Query("unit") unit: string | undefined, @Me() me: User, @Res() res: Response) {
@@ -309,7 +309,7 @@ export class FilesController {
     res.type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").send(buf);
   }
 
-  /** ZIP semua file karyawan: "<NIK> - <Nama>/<Kategori>/<file>". Dialirkan langsung, tidak disimpan di server. */
+  /** ZIP of all staff files: "<NIK> - <Nama>/<Kategori>/<file>". Streamed directly, not stored on the server. */
   @Get("admin/files/export")
   @Roles("monitor")
   async exportZip(@Query("unit") unit: string | undefined, @Query("category_id") category: string | undefined, @Me() me: User, @Res() res: Response) {
@@ -325,13 +325,13 @@ export class FilesController {
     res.setHeader("Content-Disposition", disposition("attachment", `File_Karyawan_${today()}.zip`));
     res.setHeader("Cache-Control", "private, no-store");
     res.type("application/zip");
-    const zip = archiver("zip", { zlib: { level: 1 } }); // PDF/gambar/Office sudah terkompresi
+    const zip = archiver("zip", { zlib: { level: 1 } }); // PDF/images/Office are already compressed
     zip.on("error", () => res.destroy());
     zip.pipe(res);
     const used = new Set<string>();
     for (const r of rows) {
       const src = resolveStored(r.f.path);
-      if (!fs.existsSync(src)) continue; // file hilang dari disk: lewati, jangan putuskan unduhan
+      if (!fs.existsSync(src)) continue; // file missing from disk: skip it, don't abort the download
       const dir = `${safeName(`${r.nik} - ${r.owner}`)}/${safeName(r.cat ?? "Lainnya")}`;
       let name = `${dir}/${safeName(r.f.name)}${r.f.ext}`;
       for (let i = 2; used.has(name.toLowerCase()); i++) name = `${dir}/${safeName(r.f.name)} (${i})${r.f.ext}`;
@@ -341,7 +341,7 @@ export class FilesController {
     await zip.finalize();
   }
 
-  // ------------------------------------------------------------------ ubah & hapus file (Admin SDM)
+  // ------------------------------------------------------------------ edit & delete files (HR Admin)
 
   @Put("admin/files/:id")
   @Roles("hr")
@@ -364,9 +364,9 @@ export class FilesController {
     await audit(me, "file.delete", "file", id, { name: f.name + f.ext, owner_id: f.ownerId, folder_id: f.folderId });
   }
 
-  // ------------------------------------------------------------------ aplikasi karyawan
+  // ------------------------------------------------------------------ staff app
 
-  /** Folder perusahaan yang tampil untuk akun ini. */
+  /** Company folders visible to this account. */
   @Get("me/folders")
   @Returns(FolderOut, { list: true })
   async myFolders(@Me() me: User) {
@@ -390,16 +390,16 @@ export class FilesController {
     return filesOut(await db().select().from(files).where(eq(files.folderId, id)).orderBy(asc(files.name)));
   }
 
-  /** File milik akun ini (diunggah Admin SDM). */
+  /** Files belonging to this account (uploaded by HR Admin). */
   @Get("me/files")
   @Returns(FileOut, { list: true })
   async myFiles(@Me() me: User) {
     return filesOut(await db().select().from(files).where(eq(files.ownerId, me.id)).orderBy(desc(files.createdAt), desc(files.id)));
   }
 
-  // ------------------------------------------------------------------ buka / unduh
+  // ------------------------------------------------------------------ open / download
 
-  /** Isi file. PDF & gambar dibuka di browser; `?download=1` atau format Office selalu diunduh. */
+  /** File content. PDFs & images open in the browser; `?download=1` or Office formats are always downloaded. */
   @Get("files/:id")
   async content(@Param("id", IdPipe) id: number, @Query("download") download: string | undefined, @Me() me: User, @Res() res: Response) {
     const f = await fileOr404(id);

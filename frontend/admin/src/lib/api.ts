@@ -1,8 +1,8 @@
-// Klien API backend (/api/v1) dengan autentikasi cookie sesi httpOnly.
+// Backend API client (/api/v1) with httpOnly session-cookie auth.
 
-/** URL backend dari API_URL; string kosong berarti origin yang sama. */
+/** Backend URL from API_URL; an empty string means same origin. */
 export const API_URL = __API_URL__;
-/** URL absolut untuk path API ("/api/v1/..."); dipakai oleh fetch, <img>, iframe, unduhan, dan EventSource. */
+/** Absolute URL for an API path ("/api/v1/..."); used by fetch, <img>, iframe, downloads, and EventSource. */
 export const apiUrl = (path: string) => (path.startsWith("/api/") ? API_URL + path : path);
 
 export class ApiError extends Error {
@@ -41,10 +41,10 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   try {
     res = await fetch(apiUrl(url(path, opts.query)), {
       method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
-      // FormData (unggah file) dikirim apa adanya; browser mengatur boundary multipart
+      // FormData (file uploads) is sent as-is; the browser sets the multipart boundary
       headers: opts.body !== undefined && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : undefined,
       body: opts.body instanceof FormData ? opts.body : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-      credentials: "include", // backend dapat berada di origin lain
+      credentials: "include", // the backend may be on another origin
       cache: "no-store",
     });
   } catch {
@@ -60,7 +60,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   }
   if (!res.ok) {
     if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/api/v1/auth/")) {
-      // sesi habis: muat ulang penuh ke halaman login (cache kueri ikut dibersihkan)
+      // session expired: full reload to the login page (also clears the query cache)
       window.location.href = "/admin/login";
     }
     const fallback = res.status >= 500 ? "Terjadi kesalahan di server. Coba lagi beberapa saat." : `Permintaan gagal (${res.status}).`;
@@ -71,7 +71,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
 
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Terjadi kesalahan.");
 
-/** Unduh file dari endpoint yang memerlukan sesi (Excel/PDF ekspor). */
+/** Download a file from an endpoint that requires a session (Excel/PDF export). */
 export async function download(path: string, filename: string) {
   const res = await fetch(apiUrl(path), { credentials: "include" });
   if (!res.ok) throw new ApiError(res.status, "File tidak bisa diunduh.");

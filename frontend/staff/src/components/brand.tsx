@@ -1,4 +1,4 @@
-/** Logo ABiTA: huruf A di ubin membulat, titik merah = kehadiran/lokasi. */
+/** ABiTA logo: letter A on a rounded tile, red dot = attendance/location. */
 export function AbitaMark({ size = 40, onDark = false }: { size?: number; onDark?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden className="shrink-0">
@@ -15,7 +15,7 @@ export function AbitaMark({ size = 40, onDark = false }: { size?: number; onDark
   );
 }
 
-/** Tulisan "ABiTA" dengan huruf i merah. */
+/** "ABiTA" wordmark with a red letter i. */
 export function Wordmark({ onDark = false, className = "text-[20px]" }: { onDark?: boolean; className?: string }) {
   return (
     <span className={`font-extrabold leading-tight tracking-tight ${onDark ? "text-white" : "text-ink"} ${className}`}>

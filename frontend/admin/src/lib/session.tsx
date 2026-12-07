@@ -6,25 +6,25 @@ import type { Me, UnitOut } from "./types";
 
 interface Session {
   me: Me;
-  /** Hak akses peran ini (menu, aksi, bagian pengaturan): lib/access.ts. */
+  /** This role's permissions (menus, actions, settings sections): lib/access.ts. */
   can: Access;
-  /** Admin SDM: akses semua unit. */
+  /** HR Admin: access to all units. */
   isGlobal: boolean;
-  /** Admin SDM: memantau (baca saja) + pengaturan operasional. */
+  /** HR Admin: monitoring (read-only) + operational settings. */
   isHr: boolean;
-  /** Kepala Unit. */
+  /** Unit Head. */
   isHead: boolean;
-  /** Unit aktif Kepala Unit (null untuk Admin SDM). */
+  /** The Unit Head's active unit (null for HR Admin). */
   ownUnit: string | null;
-  /** Unit yang dipimpin Kepala Unit (1–2); kosong untuk Admin SDM. */
+  /** Units led by the Unit Head (1–2); empty for HR Admin. */
   headUnits: string[];
-  /** Filter unit di sidebar: Admin SDM ("all" = semua unit) atau Kepala Unit yang memimpin beberapa unit. */
+  /** Sidebar unit filter: HR Admin ("all" = all units) or a Unit Head leading several units. */
   scope: string;
   setScope: (u: string) => void;
   units: UnitOut[];
-  /** Unit yang punya Kepala Unit (untuk aturan persetujuan & jadwal). */
+  /** Units that have a Unit Head (for approval & schedule rules). */
   headed: Set<string>;
-  /** Unit aktif yang mengunci semua halaman: unit Kepala Unit, atau pilihan unit di sidebar. null = semua unit. */
+  /** Active unit that scopes every page: the Unit Head's unit, or the sidebar unit pick. null = all units. */
   lockedUnit: string | null;
 }
 
@@ -32,11 +32,11 @@ const Ctx = createContext<Session | null>(null);
 
 export function useSession(): Session {
   const s = useContext(Ctx);
-  if (!s) throw new Error("useSession di luar SessionProvider");
+  if (!s) throw new Error("useSession used outside SessionProvider");
   return s;
 }
 
-/** Unit efektif untuk query: Kepala Unit selalu unitnya, Admin SDM sesuai pilihan. */
+/** Effective unit for queries: always the Unit Head's unit; HR Admin's pick otherwise. */
 export function useScopeUnit(local?: string): string | undefined {
   const s = useSession();
   if (s.ownUnit) return s.ownUnit;
@@ -55,8 +55,8 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
   };
   const units = useQuery({ queryKey: ["units"], queryFn: () => api<UnitOut[]>("/api/v1/admin/units"), staleTime: 5 * 60_000 });
   const list = units.data ?? [];
-  // Kepala Unit 1 unit: selalu unitnya. Kepala Unit beberapa unit: seperti Admin SDM, default "Semua unit" (semua unitnya)
-  // dengan pilihan unit di sidebar.
+  // single-unit Unit Head: always their unit. Multi-unit Unit Head: like HR Admin, default "Semua unit" (all their units)
+  // with a unit picker in the sidebar.
   const headUnits = me.user.role === "unit_head" ? me.user.head_units : [];
   const own = isGlobal ? null : headUnits.length > 1 ? (headUnits.includes(scope) ? scope : null) : (headUnits[0] ?? me.user.unit);
   const value: Session = {
@@ -76,7 +76,7 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-// Filter unit global disimpan per browser (localStorage), dibaca lewat external store.
+// Global unit filter stored per browser (localStorage), read via an external store.
 const SCOPE_KEY = "presensi.scope";
 const SCOPE_EVENT = "presensi-scope";
 
@@ -99,7 +99,7 @@ function readScope() {
 
 const noopSubscribe = () => () => {};
 
-/** Nilai yang hanya dihitung di browser (null saat render server), agar tanggal/jam tidak beda saat hidrasi. */
+/** A value computed only in the browser (null on server render), so dates/times don't mismatch on hydration. */
 export function useMounted<T>(fn: () => T): T | null {
   const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
   return mounted ? fn() : null;

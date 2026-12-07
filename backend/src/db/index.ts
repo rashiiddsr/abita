@@ -5,7 +5,7 @@ import * as schema from "./schema";
 
 export type DB = MySql2Database<typeof schema>;
 
-// Satu pool per proses (dev HMR memuat ulang modul: simpan di globalThis agar tidak membuat pool baru tiap edit).
+// One pool per process (dev HMR reloads modules: keep it on globalThis so each edit doesn't create a new pool).
 const g = globalThis as unknown as { __abitaPool?: mysql.Pool; __abitaDb?: DB; __abitaUrl?: string };
 
 export function pool(): mysql.Pool {
@@ -15,7 +15,7 @@ export function pool(): mysql.Pool {
       uri: url,
       connectionLimit: settings.DB_POOL_SIZE,
       timezone: "Z", // DATETIME = UTC
-      dateStrings: ["DATE"], // DATE dibaca sebagai "YYYY-MM-DD"
+      dateStrings: ["DATE"], // DATE is read as "YYYY-MM-DD"
       supportBigNumbers: true,
       charset: "utf8mb4",
     });

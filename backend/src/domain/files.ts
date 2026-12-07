@@ -1,4 +1,4 @@
-/** Dokumen: file perusahaan (folder untuk karyawan sesuai kriteria) dan file karyawan (per orang, berkategori). */
+/** Documents: company files (folders for staff matching criteria) and staff files (per person, categorized). */
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { and, count, eq, inArray, isNotNull, isNull, lte, or, sql, sum } from "drizzle-orm";
@@ -17,7 +17,7 @@ const { files, fileFolders, fileCategories, users } = schema;
 
 export const MAX_FILES_PER_UPLOAD = 10;
 
-/** Folder tampil untuk karyawan ini: sudah dibuka (available_from) dan cocok dengan unit & tipe karyawannya. */
+/** Folder visible to this staff member: already open (available_from) and matching their unit & employment type. */
 export function folderVisibleTo(f: FileFolder, u: Pick<User, "unit" | "employmentType">, day = today()): boolean {
   if (f.availableFrom && f.availableFrom > day) return false;
   if (f.units.length && !(u.unit && f.units.includes(u.unit))) return false;
@@ -25,7 +25,7 @@ export function folderVisibleTo(f: FileFolder, u: Pick<User, "unit" | "employmen
   return true;
 }
 
-/** Hak baca satu file: Admin SDM semua; Kepala Unit file perusahaan + file karyawan unitnya; karyawan file sendiri + folder yang tampil untuknya. */
+/** Read access to a file: HR Admin everything; Unit Head company files + their unit's staff files; staff their own files + folders visible to them. */
 export async function canRead(me: User, f: StoredFile): Promise<boolean> {
   if (me.role === "admin") return true;
   if (f.ownerId !== null) {
@@ -91,13 +91,13 @@ export async function filesOut(rows: StoredFile[]): Promise<Wire<FileOut>[]> {
   }));
 }
 
-/** Multer membaca nama file sebagai latin1; kembalikan ke UTF-8 bila memang UTF-8. */
+/** Multer reads file names as latin1; convert back to UTF-8 if it really is UTF-8. */
 function originalName(f: UploadFile): string {
   const utf8 = Buffer.from(f.originalname, "latin1").toString("utf8");
   return utf8.includes("�") ? f.originalname : utf8;
 }
 
-/** Periksa lalu simpan file unggahan. Semua file diperiksa dulu agar satu file salah tidak menyisakan sebagian. */
+/** Validate then store uploaded files. All files are checked first so one bad file doesn't leave a partial upload. */
 export async function storeUploads(list: UploadFile[] | undefined, target: { folderId: number } | { ownerId: number; categoryId: number | null }, by: User): Promise<StoredFile[]> {
   const picked = (list ?? []).filter((f) => f.originalname);
   if (!picked.length) throw new HttpError(422, "Pilih minimal satu file.");
@@ -135,7 +135,7 @@ export async function storeUploads(list: UploadFile[] | undefined, target: { fol
   return db().select().from(files).where(inArray(files.id, ids));
 }
 
-/** Jumlah file karyawan per kategori (untuk daftar kategori). */
+/** Number of staff files per category (for the category list). */
 export async function categoryCounts(): Promise<Map<number, number>> {
   const rows = await db()
     .select({ id: files.categoryId, n: count() })
@@ -145,7 +145,7 @@ export async function categoryCounts(): Promise<Map<number, number>> {
   return new Map(rows.map((r) => [r.id!, Number(r.n)]));
 }
 
-/** Nama kategori sudah dipakai (tanpa membedakan huruf besar/kecil). */
+/** Category name already taken (case-insensitive). */
 export async function categoryNameTaken(name: string, exclude: number | null = null): Promise<boolean> {
   const rows = await db()
     .select({ id: fileCategories.id })
@@ -154,11 +154,11 @@ export async function categoryNameTaken(name: string, exclude: number | null = n
   return rows.some((r) => r.id !== exclude);
 }
 
-// ------------------------------------------------------------------ pemberitahuan & pengingat
+// ------------------------------------------------------------------ notices & reminders
 
-const NOTICE_HOUR = "07:00"; // pengingat terjadwal dikirim mulai pukul 07.00 WIB, bukan tengah malam
+const NOTICE_HOUR = "07:00"; // scheduled reminders are sent from 07:00 WIB, not at midnight
 
-/** Karyawan aktif yang termasuk penerima folder (unit & tipe sesuai kriteria). */
+/** Active staff who are folder recipients (unit & type matching the criteria). */
 export async function folderRecipients(f: FileFolder): Promise<number[]> {
   const conds = [eq(users.role, "staff"), activeUser()];
   if (f.units.length) conds.push(inArray(users.unit, f.units));
@@ -168,7 +168,7 @@ export async function folderRecipients(f: FileFolder): Promise<number[]> {
 
 const listNames = (names: string[]) => (names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} dan ${names.length - 3} lainnya`);
 
-/** File baru di folder: penerima diberi tahu sekarang, atau saat folder mulai tampil (available_from). */
+/** New files in a folder: recipients are notified now, or when the folder becomes visible (available_from). */
 export async function noticeFolderUpload(f: FileFolder, saved: StoredFile[]): Promise<number> {
   if (f.availableFrom && f.availableFrom > today()) {
     await db().update(fileFolders).set({ notifyPending: true }).where(eq(fileFolders.id, f.id));
@@ -180,13 +180,13 @@ export async function noticeFolderUpload(f: FileFolder, saved: StoredFile[]): Pr
   return to.length;
 }
 
-/** File karyawan baru: pemiliknya diberi tahu (hanya akun karyawan aktif). */
+/** New staff file: the owner is notified (active staff accounts only). */
 export async function noticeOwnerUpload(owner: User, categoryName: string, saved: StoredFile[]) {
   if (owner.role !== "staff" || owner.isActive === false) return;
   await notify(owner.id, "document", `Dokumen baru: ${categoryName}`, listNames(saved.map((x) => x.name + x.ext)), "/documents?tab=mine");
 }
 
-/** Cron: pemberitahuan yang menunggu tanggal tampil dan pengingat yang jatuh tempo. Hasil: [folder diumumkan, pengingat terkirim]. */
+/** Cron: notices waiting for their visibility date and reminders that are due. Returns: [folders announced, reminders sent]. */
 export async function sendDueFolderNotices(now: Date = new Date()): Promise<[number, number]> {
   if (localHm(now) < NOTICE_HOUR) return [0, 0];
   const day = today();

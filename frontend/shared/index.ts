@@ -1,6 +1,6 @@
 /**
- * Kontrak API ABiTA (tipe respons & body) untuk admin/ dan staff/. Hanya tipe yang dipakai (export type),
- * jadi zod tidak ikut ke bundel. Salinan dari backend/src/shared; ubah keduanya bersamaan bila kontrak berubah.
+ * ABiTA API contract (response & body types) for admin/ and staff/. Only types are used (export type),
+ * so zod stays out of the bundle. Copy of backend/src/shared; change both together when the contract changes.
  */
 export * from "./common";
 export * from "./requests";

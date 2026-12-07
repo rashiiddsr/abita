@@ -1,8 +1,8 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { AppShell } from "@/components/shell";
 
-// Layout dasbor (sidebar + header) untuk semua halaman yang butuh login. AppShell menunggu sesi (/api/v1/me):
-// belum masuk -> /login, kata sandi dari admin/email -> /change-password.
+// Dashboard layout (sidebar + header) for all pages that require login. AppShell waits for the session (/api/v1/me):
+// not signed in -> /login, password from admin/email -> /change-password.
 export const Route = createFileRoute("/_app")({
   component: () => (
     <AppShell>

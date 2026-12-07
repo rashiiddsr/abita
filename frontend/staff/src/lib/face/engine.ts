@@ -1,6 +1,6 @@
 /**
- * Kamera depan + MediaPipe Face Landmarker (di browser) untuk membimbing gerakan kepala.
- * Frame yang dianalisis & dikirim ke server adalah frame mentah (tidak di-mirror); pratinjau di-mirror lewat CSS.
+ * Front camera + MediaPipe Face Landmarker (in the browser) to guide head movements.
+ * Frames analyzed & sent to the server are raw (not mirrored); the preview is mirrored via CSS.
  */
 import { FaceLandmarker, FilesetResolver, type FaceLandmarkerResult } from "@mediapipe/tasks-vision";
 import { ChallengeConfig, NO_FACE, type FrameInfo } from "./challenge";
@@ -30,8 +30,8 @@ function loadLandmarker(): Promise<FaceLandmarker> {
 }
 
 /**
- * Unduh & siapkan mesin pemindai di latar (mis. dari Beranda) agar tombol presensi langsung siap.
- * Dilewati saat Hemat Data aktif; aman dipanggil berkali-kali (satu instance bersama).
+ * Download & prepare the scanner engine in the background (e.g. from Home) so the attendance button is ready immediately.
+ * Skipped when "Hemat Data" (Data Saver) is on; safe to call repeatedly (one shared instance).
  */
 export function preloadFaceEngine() {
   const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -39,11 +39,11 @@ export function preloadFaceEngine() {
   void loadLandmarker().catch(() => undefined);
 }
 
-/** Indeks 478-landmark: 1 = ujung hidung, 33 & 263 = sudut luar mata. */
+/** 478-landmark indices: 1 = nose tip, 33 & 263 = outer eye corners. */
 function analyze(res: FaceLandmarkerResult): FrameInfo {
   const all = res.faceLandmarks;
   if (!all.length) return NO_FACE;
-  // wajah utama = terlebar (paling dekat); wajah di latar hanya dihitung bila hampir sama dekat
+  // main face = widest (closest); background faces only count when nearly as close
   const spans = all.map((pts) => Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x)));
   const main = spans.indexOf(Math.max(...spans));
   const lm = all[main];
@@ -60,7 +60,7 @@ function analyze(res: FaceLandmarkerResult): FrameInfo {
   const w = lm[263].x - lm[33].x;
   const ratio = Math.abs(w) < 1e-6 ? 0.5 : (lm[1].x - lm[33].x) / w;
   const deg = (Math.atan((ratio - 0.5) / 0.39) * 180) / Math.PI;
-  // pitch kasar dari posisi hidung relatif mata-dagu
+  // rough pitch from the nose position relative to eyes-chin
   const eyeY = (lm[33].y + lm[263].y) / 2;
   const pitchRatio = (lm[1].y - eyeY) / Math.max(1e-6, lm[152].y - eyeY);
   const pitch = (pitchRatio - 0.42) * 90;
@@ -97,7 +97,7 @@ export class FaceEngine {
     this.video = v;
   }
 
-  /** `onCamera` dipanggil begitu gambar kamera tampil, sebelum model selesai dimuat. */
+  /** `onCamera` is called as soon as the camera image shows, before the model finishes loading. */
   async start(onCamera?: () => void) {
     if (!window.isSecureContext) throw new Error("Kamera butuh koneksi aman (HTTPS) atau localhost.");
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Perangkat ini tidak mendukung kamera di browser.");
@@ -122,14 +122,14 @@ export class FaceEngine {
         this.lastTime = v.currentTime;
         try {
           const info = analyze(model.detectForVideo(v, performance.now()));
-          // kecerahan wajah dihitung tiap 6 frame (cukup untuk petunjuk, hemat CPU di HP murah)
+          // face brightness is computed every 6 frames (enough for hints, saves CPU on low-end phones)
           if (info.box) {
             if (this.bright === null || ++this.frames % 6 === 0) this.bright = this.brightness(info.box);
             info.brightness = this.bright;
           }
           this.onFrame?.(info);
         } catch {
-          /* frame dilewati */
+          /* frame skipped */
         }
       }
       this.raf = requestAnimationFrame(loop);
@@ -137,7 +137,7 @@ export class FaceEngine {
     this.raf = requestAnimationFrame(loop);
   }
 
-  /** Kecerahan rata-rata area wajah (0..255) dari potongan kecil 24x24. */
+  /** Mean face-area brightness (0..255) from a small 24x24 crop. */
   private brightness([x, y, w, h]: [number, number, number, number]): number | null {
     const v = this.video;
     const c = this.probe;
@@ -151,7 +151,7 @@ export class FaceEngine {
     return sum / (d.length / 4);
   }
 
-  /** Frame mentah saat ini sebagai JPEG. */
+  /** Current raw frame as JPEG. */
   grab(quality = 0.85): Promise<Blob> {
     const v = this.video;
     const c = this.canvas;

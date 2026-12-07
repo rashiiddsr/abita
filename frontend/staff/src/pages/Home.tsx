@@ -99,20 +99,20 @@ export function HomePage() {
   );
 }
 
-/** Kartu utama: shift hari ini, jam besar, masuk/pulang, lokasi, tombol Check in / Check out. */
+/** Main card: today's shift, big clock, check-in/out, location, Check in / Check out button. */
 function TodayCard({ me }: { me: Me }) {
   const nav = useNavigate();
   const t = me.today;
   const [clock, setClock] = useState(nowClock());
-  const [now, setNow] = useState(() => Date.now()); // jendela absen ikut diperbarui tanpa muat ulang
+  const [now, setNow] = useState(() => Date.now()); // the attendance window updates without reloading
   useEffect(() => {
     const h = window.setInterval(() => (setClock(nowClock()), setNow(Date.now())), 10_000);
     return () => window.clearInterval(h);
   }, []);
-  // Check in / check out hanya di dalam jendela waktu shift (lihat lib/attendance-gate.ts).
-  // Di luar jendela / selesai / tanpa jadwal: tombol tetap ada tetapi tidak bisa ditekan, dengan keterangan.
+  // Check in / check out only within the shift's time window (see lib/attendance-gate.ts).
+  // Outside the window / done / no schedule: the button stays but is disabled, with a note.
   const gate = attendanceGate(t, now);
-  // jendela absen terbuka: siapkan pemindai wajah di latar supaya kamera langsung siap saat tombol ditekan
+  // attendance window open: prepare the face scanner in the background so the camera is ready when the button is pressed
   const warm = gate.can && me.face_enrolled;
   useEffect(() => {
     if (!warm) return;
@@ -145,7 +145,7 @@ function TodayCard({ me }: { me: Me }) {
   );
 }
 
-/** Jam masuk/pulang dengan warna terhadap jadwal (lib/time-tone.ts) dan selisihnya. */
+/** Check-in/out time colored against the schedule (lib/time-tone.ts), plus the difference. */
 function TimeCell({ icon, label, time, color, sub }: { icon: React.ReactNode; label: string; time: string | null; color?: string; sub?: string | null }) {
   return (
     <div className="flex items-center gap-2.5 p-3">
@@ -259,7 +259,7 @@ const Legend = ({ c, label, v }: { c: string; label: string; v: number }) => (
   </div>
 );
 
-/** Baris jadwal: badge tanggal · nama shift · jam · status. */
+/** Schedule row: date badge · shift name · hours · status. */
 export function ShiftRow({ d }: { d: ShiftDay }) {
   return (
     <div className="flex items-center gap-3.5 py-2.5">

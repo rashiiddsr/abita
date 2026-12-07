@@ -1,4 +1,4 @@
-/** Lembar Rekap (menu Shift): rekap kehadiran sendiri per periode + unduh PDF / Excel. */
+/** "Rekap" (Recap) sheet (Shift menu): own attendance recap per period + PDF / Excel download. */
 import { useQuery } from "@tanstack/react-query";
 import { FileSpreadsheet, FileText } from "lucide-react";
 import { useState } from "react";
@@ -15,7 +15,7 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: "year", label: "Tahun ini" },
 ];
 
-/** [awal, akhir] periode relatif, berakhir hari ini. */
+/** [start, end] of a relative period ending today. */
 function range(p: Period, today: string): [string, string] {
   if (p === "year") return [`${today.slice(0, 4)}-01-01`, today];
   return [monthStart(shiftMonth(isoMonth(today), 1 - Number(p))), today];

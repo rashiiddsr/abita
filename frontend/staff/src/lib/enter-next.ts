@@ -1,8 +1,8 @@
 /**
- * Enter di kolom isian = pindah ke kolom berikutnya (seperti aplikasi HP); di kolom terakhir = kirim.
- * Berlaku di <form>, lembar/modal ([role=dialog]) dan wadah [data-enter-scope]. Kolom terakhir di wadah tanpa <form>
- * menekan tombol [data-submit] di wadah itu. Tombol "enter" keyboard HP diberi label sesuai (enterkeyhint next/go).
- * Dipasang sekali di main.tsx: installEnterNext().
+ * Enter in an input field = move to the next field (like a mobile app); in the last field = submit.
+ * Applies in <form>, sheets/modals ([role=dialog]) and [data-enter-scope] containers. The last field in a container without a <form>
+ * presses that container's [data-submit] button. The mobile keyboard's "enter" key is labeled to match (enterkeyhint next/go).
+ * Installed once in main.tsx: installEnterNext().
  */
 const FIELDS = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=button]):not([type=submit]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled])';
 const TEXTLIKE = /^(text|email|password|search|tel|url|number|date|time|datetime-local|month|week)$/;
@@ -18,7 +18,7 @@ function isTextInput(el: EventTarget | null): el is HTMLInputElement {
 function onKeyDown(e: KeyboardEvent) {
   if (e.key !== "Enter" || e.isComposing || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
   const t = e.target;
-  if (!isTextInput(t)) return; // textarea: Enter = baris baru
+  if (!isTextInput(t)) return; // textarea: Enter = new line
   const scope = scopeOf(t);
   if (!scope) return;
   const list = fieldsIn(scope);
@@ -28,7 +28,7 @@ function onKeyDown(e: KeyboardEvent) {
     next.focus();
     return;
   }
-  if (scope instanceof HTMLFormElement) return; // kolom terakhir di <form>: kirim seperti biasa
+  if (scope instanceof HTMLFormElement) return; // last field in a <form>: submit as usual
   const submit = scope.querySelector<HTMLButtonElement>("[data-submit]:not([disabled])");
   if (submit) {
     e.preventDefault();

@@ -1,3 +1,4 @@
 # PowerPoint lock files and local editor settings
 ~$*
 .claude/
+docs/manual/.build-*.html

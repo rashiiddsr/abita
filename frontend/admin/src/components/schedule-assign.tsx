@@ -9,8 +9,8 @@ import { SequenceChips, SequenceEditor } from "./sequence-editor";
 import { Button, Checkbox, Drawer, FormRow, Select, cx, inputCls, Empty } from "./ui";
 
 /**
- * Panel "Atur jadwal": terapkan pola jadwal (dari Admin SDM) atau urutan shift khusus ke karyawan
- * mulai tanggal efektif, berulang tanpa akhir atau sampai tanggal tertentu.
+ * The "Atur jadwal" (assign schedule) panel: apply a schedule pattern (from HR Admin) or a custom shift sequence to staff
+ * from an effective date, repeating indefinitely or until a given date.
  */
 export function AssignDrawer({
   open,
@@ -24,7 +24,7 @@ export function AssignDrawer({
   open: boolean;
   people: User[];
   initial: number[];
-  /** sel terpilih di kalender: isi awal Mulai / Sampai tanggal */
+  /** selected calendar cells: initial Mulai / Sampai (from / to) dates */
   range?: { from: string; to: string } | null;
   types: ShiftType[];
   today: string;

@@ -3,7 +3,7 @@ import { shiftTone, toneStyle } from "@/lib/status";
 import type { ShiftType } from "@/lib/types";
 import { Select, cx } from "./ui";
 
-/** Ringkas urutan pola untuk daftar: "P P S S M M L L". */
+/** Compact pattern sequence for lists: "P P S S M M L L". */
 export function SequenceChips({ sequence, types, className }: { sequence: (number | null)[]; types: ShiftType[]; className?: string }) {
   const byId = new Map(types.map((t) => [t.id, t]));
   return (
@@ -26,7 +26,7 @@ export function SequenceChips({ sequence, types, className }: { sequence: (numbe
   );
 }
 
-/** Urutan shift per hari (Hari 1, Hari 2, …) dengan tambah, hapus, dan geser urutan. */
+/** Per-day shift sequence (Hari 1, Hari 2, …) with add, remove, and reorder. */
 export function SequenceEditor({ value, onChange, types }: { value: (number | null)[]; onChange: (v: (number | null)[]) => void; types: ShiftType[] }) {
   const opts = [...types.map((t) => ({ value: String(t.id), label: `${t.name} (${t.start_time.slice(0, 5)}–${t.end_time.slice(0, 5)})` })), { value: "", label: "Libur" }];
   const set = (i: number, v: number | null) => onChange(value.map((x, j) => (j === i ? v : x)));

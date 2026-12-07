@@ -12,7 +12,7 @@ const router = createRouter({
   routeTree,
   basepath: "/staff",
   defaultNotFoundComponent: NotFound,
-  // halaman kamera memuat MediaPipe (besar, dipisah per rute): tampilkan pemuat bila lama
+  // camera pages load MediaPipe (large, split per route): show a loader if it takes long
   defaultPendingComponent: () => (
     <div className="flex min-h-dvh items-center justify-center">
       <Spinner />
@@ -30,7 +30,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-installEnterNext(); // Enter = kolom berikutnya, kolom terakhir = kirim
+installEnterNext(); // Enter = next field, last field = submit
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <RouterProvider router={router} />

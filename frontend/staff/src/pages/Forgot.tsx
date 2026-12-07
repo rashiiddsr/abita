@@ -1,6 +1,6 @@
 /**
- * Lupa kata sandi (karyawan): masukkan email -> kata sandi baru dikirim ke email (antrean + cron di server).
- * Masuk dengan kata sandi itu, lalu aplikasi meminta kata sandi buatan sendiri.
+ * Forgot password (staff): enter email -> a new password is sent by email (queue + cron on the server).
+ * Log in with that password, then the app asks for a self-chosen password.
  */
 import { CircleAlert, MailCheck, Mail } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -10,7 +10,7 @@ import { SubPage } from "../components/shell";
 import { Card, cx, Field, IconTile, inputCls, PrimaryButton, SecondaryButton } from "../components/ui";
 import { api, errMsg } from "../lib/api";
 
-const RESEND_S = 120; // sama dengan jeda antarpermintaan di API
+const RESEND_S = 120; // same as the API's cooldown between requests
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function ForgotPage() {
@@ -20,7 +20,7 @@ export function ForgotPage() {
   const [sent, setSent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [left, setLeft] = useState(0); // detik sampai boleh meminta lagi
+  const [left, setLeft] = useState(0); // seconds until another request is allowed
   useEffect(() => {
     if (left <= 0) return;
     const t = window.setTimeout(() => setLeft((s) => s - 1), 1000);

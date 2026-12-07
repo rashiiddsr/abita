@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
+  BookOpen,
   Calendar,
   CalendarDays,
   ChartColumn,
@@ -35,6 +36,7 @@ import { ROLE_LABEL } from "@/lib/status";
 import { setTheme, useTheme } from "@/lib/theme";
 import type { AppNotification, Me } from "@/lib/types";
 import { LogoMark, Wordmark } from "./brand";
+import { AppFooter } from "./footer";
 import { GlobalSearch } from "./global-search";
 import { Avatar, Spinner, cx, Empty } from "./ui";
 import { useRealtime } from "@/lib/realtime";
@@ -62,8 +64,8 @@ function active(path: string, href: string) {
   return path === href || path.startsWith(href + "/");
 }
 
-// ------------------------------------------------------------------ status sidebar (lebar / ringkas)
-// "auto" = belum pernah diubah: ringkas di 768–1279px, lebar di ≥1280px. Disimpan per browser.
+// ------------------------------------------------------------------ sidebar state (wide / compact)
+// "auto" = never changed: compact at 768–1279px, wide at ≥1280px. Stored per browser.
 
 type SideMode = "auto" | "full" | "mini";
 const SIDE_KEY = "presensi.sidebar";
@@ -88,10 +90,10 @@ function setSide(v: SideMode) {
   window.dispatchEvent(new Event(SIDE_EVENT));
 }
 
-/** Kelas untuk elemen yang hanya tampil saat sidebar lebar. */
+/** Class for elements shown only when the sidebar is wide. */
 const wide = (m: SideMode) => (m === "full" ? "block" : m === "mini" ? "hidden" : "hidden xl:block");
 
-// ------------------------------------------------------------------ kerangka
+// ------------------------------------------------------------------ shell
 
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -100,8 +102,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const mustChange = !!me.data?.user.must_change_password;
   useEffect(() => {
     if (me.data && me.data.user.role === "staff")
-      window.location.replace("/staff"); // akun staff memakai aplikasi karyawan
-    else if (mustChange) router.replace("/change-password"); // kata sandi dari admin/email harus diganti dulu
+      window.location.replace("/staff"); // staff accounts use the staff app
+    else if (mustChange) router.replace("/change-password"); // a password from admin/email must be changed first
   }, [me.data, mustChange, router]);
 
   if (!me.data || mustChange) {
@@ -134,7 +136,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 function usePending() {
   const s = useSession();
-  // jumlah pengajuan yang menunggu keputusan penampil (badge menu Pengajuan)
+  // number of requests awaiting the viewer's decision (Pengajuan menu badge)
   const q = useQuery({
     queryKey: ["pending-count", s.me.user.id],
     queryFn: async () => {
@@ -160,7 +162,7 @@ function useLogout() {
   };
 }
 
-/** Halaman di luar hak akses peran dialihkan ke Dashboard (backend tetap menolak dengan 403). */
+/** Pages outside the role's access redirect to Dashboard (the backend still rejects with 403). */
 function RouteGuard({ path, children }: { path: string; children: ReactNode }) {
   const s = useSession();
   const router = useRouter();
@@ -181,7 +183,7 @@ function RouteGuard({ path, children }: { path: string; children: ReactNode }) {
 
 const CrumbCtx = createContext<(label: string | null) => void>(() => undefined);
 
-/** Label crumb terakhir halaman detail (mis. nama karyawan); default "Detail". */
+/** Last crumb label on detail pages (e.g. staff name); default "Detail". */
 export function useCrumb(label: string | null | undefined) {
   const set = useContext(CrumbCtx);
   useEffect(() => {
@@ -190,7 +192,7 @@ export function useCrumb(label: string | null | undefined) {
   }, [label, set]);
 }
 
-/** Sub-halaman yang punya nama sendiri (bukan id). */
+/** Sub-pages with their own name (not an id). */
 const SUB: Record<string, string> = { swap: "Tukar shift" };
 
 function Breadcrumb({ path, last }: { path: string; last: string | null }) {
@@ -236,7 +238,7 @@ function Frame({ children }: { children: ReactNode }) {
   const [drawer, setDrawer] = useState(false);
   const logout = useLogout();
 
-  // hamburger: di ≥768px mengubah lebar sidebar, di layar kecil membuka sidebar sebagai laci
+  // hamburger: at ≥768px toggles the sidebar width, on small screens opens the sidebar as a drawer
   function toggle() {
     if (!window.matchMedia("(min-width: 768px)").matches) return setDrawer(true);
     const isWide = mode === "full" || (mode === "auto" && window.matchMedia("(min-width: 1280px)").matches);
@@ -281,6 +283,7 @@ function Frame({ children }: { children: ReactNode }) {
             <GlobalSearch />
           </div>
           <TodayChip />
+          <HelpMenu />
           <NotifBell />
           <ProfileMenu onLogout={logout} />
         </header>
@@ -290,12 +293,13 @@ function Frame({ children }: { children: ReactNode }) {
             <RouteGuard path={path}>{children}</RouteGuard>
           </CrumbCtx.Provider>
         </div>
+        <AppFooter className="px-4 pb-6 pt-2 text-center md:px-6 xl:px-8" />
       </div>
     </div>
   );
 }
 
-// ------------------------------------------------------------------ isi sidebar
+// ------------------------------------------------------------------ sidebar content
 
 function SidebarBody({ mode, pending, path, onNavigate }: { mode: SideMode; pending: number; path: string; onNavigate?: () => void }) {
   const s = useSession();
@@ -365,8 +369,8 @@ function useOutside(open: boolean, close: () => void) {
 }
 
 /**
- * Pilihan unit di bawah nama aplikasi: Admin SDM memfilter semua unit; Kepala Unit yang memimpin beberapa unit berpindah unit kerja.
- * Kepala Unit 1 unit tidak punya pilihan (data selalu unitnya).
+ * Unit picker below the app name: HR Admin filters across all units; a Unit Head leading several units switches working unit.
+ * A single-unit Unit Head has no picker (data is always their unit).
  */
 function UnitScope({ mode }: { mode: SideMode }) {
   const s = useSession();
@@ -382,7 +386,7 @@ function UnitScope({ mode }: { mode: SideMode }) {
   const caption = <span className={cx("px-1 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-white/40", wide(mode))}>Unit</span>;
   const total = s.units.reduce((a, u) => a + u.staff_count, 0);
   const byName = new Map(s.units.map((u) => [u.name, u.staff_count]));
-  // Kepala Unit beberapa unit: "Semua unit" = semua unitnya
+  // multi-unit Unit Head: "Semua unit" = all of their units
   const opts = head
     ? [{ k: "all", label: "Semua unit", count: s.headUnits.reduce((a, n) => a + (byName.get(n) ?? 0), 0) }, ...s.headUnits.map((n) => ({ k: n, label: n, count: byName.get(n) ?? 0 }))]
     : [{ k: "all", label: "Semua unit", count: total }, ...s.units.map((u) => ({ k: u.name, label: u.name, count: u.staff_count }))];
@@ -423,7 +427,7 @@ function UnitScope({ mode }: { mode: SideMode }) {
   );
 }
 
-// ------------------------------------------------------------------ navbar kanan
+// ------------------------------------------------------------------ right navbar
 
 function TodayChip() {
   const today = useMounted(() => todayWib());
@@ -504,8 +508,55 @@ function ProfileMenu({ onLogout }: { onLogout: () => void }) {
   );
 }
 
-/** Tujuan notifikasi: tautan spesifik bila ada, selain itu menurut jenis; hanya bila peran punya akses. */
-// tautan notifikasi yang tersimpan sebelum URL berbahasa Inggris (masih ada di database) -> path baru
+/** User manuals (PDF, in public/docs): opened in a new tab. */
+const MANUALS = [
+  { href: `${import.meta.env.BASE_URL}docs/ABiTA-Panduan-Pengguna.pdf`, label: "Panduan Pengguna", sub: "Bahasa Indonesia", lang: "id" },
+  { href: `${import.meta.env.BASE_URL}docs/ABiTA-User-Manual.pdf`, label: "User Manual", sub: "English", lang: "en" },
+];
+
+/** Help button next to notifications: picks the manual language, then opens the PDF in a new tab. */
+function HelpMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useOutside(open, () => setOpen(false));
+  return (
+    <div ref={ref} className="relative flex-none">
+      <button
+        onClick={() => setOpen(!open)}
+        aria-label="Petunjuk penggunaan"
+        title="Petunjuk penggunaan"
+        aria-expanded={open}
+        className="relative flex size-[42px] flex-none items-center justify-center rounded-full bg-card text-ink shadow-[inset_0_0_0_1px_var(--color-line)] active:scale-95"
+      >
+        <BookOpen size={19} strokeWidth={2} />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-[50px] z-30 flex w-[260px] flex-col rounded-xl bg-card p-1.5 shadow-pop">
+          <span className="px-2.5 pb-1.5 pt-1.5 text-[12px] font-medium text-muted">Petunjuk penggunaan ABiTA</span>
+          {MANUALS.map((m) => (
+            <a
+              key={m.lang}
+              href={m.href}
+              target="_blank"
+              rel="noopener"
+              hrefLang={m.lang}
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-soft"
+            >
+              <span className="flex size-8 flex-none items-center justify-center rounded-lg bg-brand-soft text-[11px] font-semibold uppercase text-brand">{m.lang}</span>
+              <span className="flex min-w-0 flex-col leading-tight">
+                <span className="text-[13px] font-medium">{m.label}</span>
+                <span className="text-[11.5px] text-muted">{m.sub} · PDF</span>
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Notification target: the specific link if any, otherwise by type; only if the role has access. */
+// notification links stored before the English URLs (still in the database) -> new paths
 const LEGACY_SEGMENTS: Record<string, string> = {
   absensi: "attendance",
   jadwal: "schedule",
@@ -536,7 +587,7 @@ function notifHref(kind: string, raw: string | null, has: (m: MenuKey) => boolea
   return null;
 }
 
-/** Notifikasi per peran; Kepala Unit memilih jenisnya di Pengaturan › Notifikasi. */
+/** Notifications per role; Unit Heads pick the types in Pengaturan › Notifikasi (Settings › Notifications). */
 function NotifBell() {
   const s = useSession();
   const qc = useQueryClient();
@@ -615,7 +666,7 @@ function NotifBell() {
   );
 }
 
-/** Kerangka halaman: lebar mengikuti layar (padding desain). */
+/** Page frame: width follows the screen (design padding). */
 export function Page({ children, className }: { children: ReactNode; className?: string }) {
   return <main className={cx("flex w-full flex-col gap-[18px] px-4 pb-8 pt-2 md:px-6 xl:px-8", className)}>{children}</main>;
 }

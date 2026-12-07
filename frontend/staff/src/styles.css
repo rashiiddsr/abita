@@ -1,9 +1,9 @@
 @import "tailwindcss" source("..");
 
-/* Tema gelap mengikuti kelas .dark di <html> (Sistem / Terang / Gelap di Profil). */
+/* Dark theme follows the .dark class on <html> ("Sistem / Terang / Gelap" (System / Light / Dark) in Profile). */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Token warna = tema aplikasi Flutter (mobile/lib/theme.dart). */
+/* Color tokens = the Flutter app theme (mobile/lib/theme.dart). */
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Montserrat", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
@@ -78,7 +78,7 @@
   color-scheme: dark;
 }
 
-/* Rasa aplikasi HP: tanpa highlight ketuk, tanpa tarik-pantul halaman, angka rata. */
+/* Native-app feel: no tap highlight, no page pull-bounce, tabular numbers. */
 html,
 body {
   background: var(--bg);
@@ -103,7 +103,7 @@ a,
 input,
 textarea,
 select {
-  font-size: 16px; /* cegah zoom otomatis iOS saat fokus */
+  font-size: 16px; /* prevent iOS auto-zoom on focus */
 }
 .tnum {
   font-variant-numeric: tabular-nums;
@@ -117,7 +117,7 @@ select {
 .bg-hero-deep {
   background: linear-gradient(180deg, #004650 0%, #007a87 75%, #0b95a2 100%);
 }
-/* Tema gelap: teal redup yang memudar ke latar halaman, tanpa garis tepi terang di bawah header */
+/* Dark theme: dim teal fading into the page background, no bright border under the header */
 .dark .bg-hero,
 .dark .bg-hero-deep {
   background: linear-gradient(180deg, #0d4a53 0%, #0b3840 45%, #0a1f29 80%, var(--bg) 100%);
@@ -138,7 +138,7 @@ select {
   scrollbar-width: none;
 }
 
-/* animasi: lembar dari bawah, halaman masuk, toast */
+/* animations: bottom sheet, page enter, toast */
 @keyframes sheet-in {
   from {
     transform: translateY(100%);

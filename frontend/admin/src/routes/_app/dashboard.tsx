@@ -98,7 +98,7 @@ function DashboardPage() {
         </Card>
       ) : (
         <>
-          {/* strip KPI */}
+          {/* KPI strip */}
           <Card className="grid grid-cols-3 overflow-hidden lg:grid-cols-6">
             {[
               { label: "Total karyawan", short: "Total", v: T!.staff, dot: "#97A1B0", chip: "all" },
@@ -352,7 +352,7 @@ function Attention({
   const A = { amber: ["#FFF3D9", "#8A5600"], red: ["#FDECEC", "#C82829"], grey: ["#F4F6F8", "#5B6678"] } as const;
   const late24 = leaves.filter((l) => hoursSince(l.created_at) >= 24);
   const gagal = rows.filter((r) => r.status === "gagal");
-  // Kepala Unit: yang perlu ia putuskan; Admin SDM: semua yang masih menunggu (pemantauan)
+  // Unit Head: what they need to decide; HR Admin: everything still pending (monitoring)
   const mine = review ? leaves.filter((l) => l.can_review) : leaves;
   const items = [
     mine.length > 0 && {
@@ -400,7 +400,7 @@ function Attention({
   );
 }
 
-/** Status jadwal bulan depan: Kepala Unit melihat unitnya + tombol susun; Admin SDM memantau semua unit. */
+/** Next month's schedule status: Unit Head sees their unit + a build button; HR Admin monitors all units. */
 function SchedulePlan({ m, today, unit, head, go }: { m: ScheduleMonth; today: string; unit?: string; head: boolean; go: (href: string) => void }) {
   const units = m.units.filter((u) => !unit || u.unit === unit);
   if (!units.length) return null;

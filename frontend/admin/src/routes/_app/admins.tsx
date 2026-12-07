@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_app/admins")({
 });
 
 const PER_PAGE = 20;
-// Admin SDM mengelola akun admin (centang massal + toggle + menu ⋮). Klik baris membuka panel detail akun.
+// HR Admin manages admin accounts (bulk checkboxes + toggle + ⋮ menu). Clicking a row opens the account detail panel.
 const COLS_MANAGE = "grid-cols-[20px_minmax(0,2fr)_130px_minmax(0,1.4fr)_96px_48px]";
 const COLS_VIEW = "grid-cols-[minmax(0,2fr)_130px_minmax(0,1.4fr)_110px]";
 
@@ -96,7 +96,7 @@ function KelolaAdminPage() {
   const maxPage = Math.max(0, Math.ceil(rows.length / PER_PAGE) - 1);
   const cur = Math.min(page, maxPage);
   const shown = sorted.slice(cur * PER_PAGE, (cur + 1) * PER_PAGE);
-  // akun sendiri tidak ikut aksi massal (nonaktif / reset diri sendiri)
+  // own account is excluded from bulk actions (no self-deactivate / self-reset)
   const pickable = rows.filter((u) => u.id !== s.me.user.id).map((u) => u.id);
   const allOn = pickable.length > 0 && pickable.every((id) => sel.includes(id));
   const pick = (id: number) => setSel((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));

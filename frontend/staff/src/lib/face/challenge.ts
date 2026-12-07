@@ -1,20 +1,20 @@
 /**
- * Mesin langkah liveness di klien (hadap · toleh kiri · toleh kanan · hadap). Klien hanya MEMBIMBING;
- * server memeriksa ulang setiap frame dengan model wajah yang sama untuk semua perangkat.
- * Padanan mobile/lib/face/challenge.dart.
+ * Client-side liveness step machine (face forward · turn left · turn right · face forward). The client only GUIDES;
+ * the server re-checks every frame with the same face model for all devices.
+ * Counterpart of mobile/lib/face/challenge.dart.
  */
 import type { Challenge } from "../types";
 
 export const ChallengeConfig = {
-  /** yaw positif = orang menoleh ke KIRI-nya (frame mentah, belum di-mirror). */
+  /** positive yaw = the person turns to THEIR left (raw frame, not mirrored). */
   leftIsPositive: true,
   turnMinDeg: 20,
   centerMaxDeg: 12,
   centerMaxPitchDeg: 18,
-  /** wajah lain hanya dihitung bila hampir sama dekat (lebar >= 80% wajah utama) */
+  /** other faces only count when nearly as close (width >= 80% of the main face) */
   secondFaceRatio: 0.8,
   minFaceWidth: 0.25,
-  /** kecerahan wajah (server menolak < 40 atau > 235; di sini sedikit lebih ketat agar diarahkan lebih dulu) */
+  /** face brightness (the server rejects < 40 or > 235; slightly stricter here so the user is guided first) */
   minBrightness: 50,
   maxBrightness: 225,
   turnWidthFactor: 0.8,
@@ -25,13 +25,13 @@ export const ChallengeConfig = {
 };
 
 export type FrameInfo = {
-  faces: number; // wajah yang hampir sama dekat dengan wajah utama
+  faces: number; // faces nearly as close as the main face
   yawDeg: number | null;
   pitchDeg: number | null;
-  faceWidth: number | null; // 0..1 terhadap lebar frame
-  centerOffset: number | null; // jarak pusat wajah dari tengah frame
-  brightness?: number | null; // kecerahan rata-rata area wajah 0..255 (diambil berkala)
-  box?: [number, number, number, number]; // area wajah 0..1: x, y, lebar, tinggi
+  faceWidth: number | null; // 0..1 relative to frame width
+  centerOffset: number | null; // distance of the face center from the frame center
+  brightness?: number | null; // mean face-area brightness 0..255 (sampled periodically)
+  box?: [number, number, number, number]; // face area 0..1: x, y, width, height
 };
 export const NO_FACE: FrameInfo = { faces: 0, yawDeg: null, pitchDeg: null, faceWidth: null, centerOffset: null };
 

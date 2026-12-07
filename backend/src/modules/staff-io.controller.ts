@@ -1,6 +1,6 @@
 /**
- * Karyawan massal: ekspor Excel, template impor, impor (tambah & perbarui per NIK), reset kata sandi massal.
- * Admin SDM: semua unit. Kepala Unit: hanya karyawan unitnya. Kolom template = 7 kolom pertama ekspor.
+ * Bulk staff: Excel export, import template, import (add & update by NIK), bulk password reset.
+ * HR Admin: all units. Unit Head: only their unit's staff. Template columns = the first 7 export columns.
  */
 import { Body, Controller, Get, HttpCode, Post, Query, Req, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
@@ -32,7 +32,7 @@ async function unitNames(me: User): Promise<string[]> {
   return scopeUnits(me) ?? (await db().select({ n: units.name }).from(units).orderBy(asc(units.name))).map((r) => r.n);
 }
 
-const NIK_RE = /^\d{1,40}$/; // NIK karyawan: angka saja
+const NIK_RE = /^\d{1,40}$/; // staff NIK: digits only
 
 function phone(v: string): string | null {
   let d = v.replace(/\D/g, "");
@@ -55,13 +55,13 @@ function header(ws: ExcelJS.Worksheet, cols: string[], widths: number[]) {
   ws.views = [{ state: "frozen", ySplit: 1 }];
 }
 
-@ApiTags("Admin · Impor & ekspor")
+@ApiTags("Admin · Import & export")
 @Controller("admin")
 @Roles("manager")
 export class StaffIoController {
   @Get("staff/export")
   async export(@Query("unit") unit: string | undefined, @Me() me: User, @Res() res: Response) {
-    const scope = unitFilter(me, unit); // Kepala Unit tanpa pilihan: semua unitnya
+    const scope = unitFilter(me, unit); // Unit Head without a selection: all their units
     const list = await staffIn(scope, false);
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet("Karyawan");
@@ -83,7 +83,7 @@ export class StaffIoController {
     sendXlsx(res, await toBuffer(wb), `Karyawan_${label}.xlsx`);
   }
 
-  /** Template impor: daftar pilihan Tipe & Unit + lembar petunjuk. */
+  /** Import template: Tipe & Unit picklists + an instructions sheet. */
   @Get("staff/template")
   async template(@Me() me: User, @Res() res: Response) {
     const names = await unitNames(me);
@@ -94,7 +94,7 @@ export class StaffIoController {
     ref.addRow(["Tipe", "Unit"]);
     for (let i = 0; i < Math.max(2, names.length); i++) ref.addRow([i < 2 ? ["Magang/PKL", "Outsourcing"][i] : null, names[i] ?? null]);
     for (let r = 2; r <= 501; r++) {
-      ws.getCell(`A${r}`).numFmt = "@"; // NIK & HP sebagai teks agar angka 0 di depan tidak hilang
+      ws.getCell(`A${r}`).numFmt = "@"; // NIK & phone as text so leading zeros aren't lost
       ws.getCell(`D${r}`).numFmt = "@";
       ws.getCell(`E${r}`).dataValidation = { type: "list", allowBlank: false, formulae: ["Pilihan!$A$2:$A$3"] };
       ws.getCell(`F${r}`).dataValidation = { type: "list", allowBlank: false, formulae: [`Pilihan!$B$2:$B$${names.length + 1}`] };
@@ -118,7 +118,7 @@ export class StaffIoController {
     sendXlsx(res, await toBuffer(wb), "Template_impor_karyawan.xlsx");
   }
 
-  /** Tambah karyawan baru & perbarui yang sudah ada (per NIK). Semua baris dicek dulu; ada kesalahan = tidak ada yang disimpan. */
+  /** Add new staff & update existing ones (by NIK). All rows are checked first; any error = nothing is saved. */
   @Post("staff/import")
   @Returns(StaffImportResult)
   @HttpCode(200)
@@ -136,7 +136,7 @@ export class StaffIoController {
     }
     if (!rows.length || COLS.some((c, i) => cell(rows[0][i]).toLowerCase() !== c.toLowerCase())) throw new HttpError(422, "Kolom tidak sesuai template. Unduh template impor lalu isi ulang.");
     if (rows.length > MAX_ROWS + 1) throw new HttpError(422, `Maksimal ${MAX_ROWS} baris per impor. Bagi file menjadi beberapa bagian.`);
-    const own = scopeUnits(me); // Kepala Unit: unit-unit yang dipimpinnya
+    const own = scopeUnits(me); // Unit Head: the units they lead
     const allowed = new Set(await unitNames(me));
     const errors: string[] = [];
     type Data = { employeeCode: string; name: string; email: string; phone: string; employmentType: string; unit: string; institution: string };
@@ -208,7 +208,7 @@ export class StaffIoController {
     return { created: created.length, updated, unchanged, errors: [], credentials };
   }
 
-  /** Reset kata sandi banyak akun (karyawan / admin); kata sandi baru dikirim ke email masing-masing. */
+  /** Reset passwords for many accounts (staff / admin); each new password is sent to the account's email. */
   @Post("users/bulk-reset-password")
   @Returns(BulkResetResult)
   @HttpCode(200)

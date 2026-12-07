@@ -15,7 +15,7 @@ export function DocumentsPage() {
   const [tab, setTab] = useState<Tab>(search.tab === "mine" ? "mine" : "company");
   const folders = useQuery({ queryKey: ["my-folders"], queryFn: () => api<FolderOut[]>("/me/folders") });
   const mine = useQuery({ queryKey: ["my-files"], queryFn: () => api<FileOut[]>("/me/files"), enabled: tab === "mine" });
-  // file milik sendiri dikelompokkan per kategori
+  // own files grouped by category
   const groups = new Map<string, FileOut[]>();
   for (const f of mine.data ?? []) {
     const k = f.category?.name ?? "Lainnya";

@@ -10,7 +10,7 @@ import { logout, useMe, useRealtime } from "../lib/session";
 
 export const Route = createFileRoute("/_auth")({ component: Guard });
 
-/** Butuh sesi: belum masuk -> /login; kata sandi dari admin/email -> /change-password; wajah belum terdaftar -> /enroll-face. */
+/** Requires a session: not signed in -> /login; password from admin/email -> /change-password; face not enrolled -> /enroll-face. */
 function Guard() {
   const me = useMe();
   const loc = useLocation();

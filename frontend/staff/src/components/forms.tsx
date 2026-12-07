@@ -1,4 +1,4 @@
-/** Form pengajuan (lembar dari bawah): izin/sakit dengan lampiran SKD, dan tukar shift dengan rekan satu unit. */
+/** Request forms (bottom sheets): leave/sick leave with a sick note (SKD) attachment, and shift swap with a same-unit colleague. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Calendar, CalendarRange, Camera, CheckCircle2, Circle, FileText, ImageIcon, Paperclip, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -25,7 +25,7 @@ export function ShiftChip({ t }: { t: ShiftType }) {
   );
 }
 
-// ==================================================================== izin / sakit
+// ==================================================================== leave / sick leave
 
 export function LeaveForm({ kind, open, onClose, onSent }: { kind: "izin" | "sakit"; open: boolean; onClose: () => void; onSent: () => void }) {
   const qc = useQueryClient();
@@ -120,7 +120,7 @@ export function LeaveForm({ kind, open, onClose, onSent }: { kind: "izin" | "sak
                 </SecondaryButton>
               </div>
             )}
-            {/* SKD = dokumen. Tidak pernah dipakai untuk verifikasi wajah. */}
+            {/* SKD = document. Never used for face verification. */}
             <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.target.files?.[0])} />
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden onChange={(e) => pick(e.target.files?.[0])} />
             <span className="px-0.5 text-[12px] text-faint">Foto atau PDF, maks. {maxMb} MB</span>
@@ -135,9 +135,9 @@ export function LeaveForm({ kind, open, onClose, onSent }: { kind: "izin" | "sak
   );
 }
 
-// ==================================================================== tukar shift
+// ==================================================================== shift swap
 
-/** Tukar dengan rekan satu unit: shift saya pada `date` <-> shift rekan pada tanggal tujuan (sama / beda tanggal). */
+/** Swap with a same-unit colleague: my shift on `date` <-> their shift on the target date (same or different date). */
 export function SwapForm({ open, onClose, onSent, initialDate }: { open: boolean; onClose: () => void; onSent: () => void; initialDate?: string }) {
   const qc = useQueryClient();
   const today = todayWib();
@@ -207,7 +207,7 @@ export function SwapForm({ open, onClose, onSent, initialDate }: { open: boolean
             <span className="text-[14px] text-muted">Belum ada jadwal terbit dalam 45 hari ke depan.</span>
           ) : (
             <>
-              {/* geser horizontal: daftar 45 hari terlalu panjang untuk dropdown */}
+              {/* horizontal scroll: a 45-day list is too long for a dropdown */}
               <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
                 {workDays.map((d) => {
                   const s = mine.get(d)!;

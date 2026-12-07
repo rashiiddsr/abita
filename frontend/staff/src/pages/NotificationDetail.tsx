@@ -1,4 +1,4 @@
-/** Detail notifikasi: kategori, waktu, judul, isi lengkap, dan pintasan ke halaman terkait. Dibuka = ditandai dibaca. */
+/** Notification detail: category, time, title, full body, and a shortcut to the related page. Opened = marked as read. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { SubPage } from "../components/shell";
@@ -9,7 +9,7 @@ import { useNavigate } from "../lib/nav";
 import type { Notification } from "../lib/types";
 import { kindOf } from "./Notifications";
 
-/** Halaman karyawan yang terkait jenis notifikasi. */
+/** Staff page related to the notification type. */
 const TARGET: Record<string, [string, string]> = {
   leave: ["/requests", "Lihat pengajuan"],
   swap: ["/requests", "Lihat pengajuan"],
@@ -22,7 +22,7 @@ export function NotificationDetailPage({ id }: { id: number }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const q = useQuery({ queryKey: ["notif", id], queryFn: () => api<Notification>(`/me/notifications/${id}`), retry: false });
-  // server menandai dibaca saat detail dimuat: perbarui daftar & lonceng
+  // the server marks it read when the detail loads: refresh the list & bell
   useEffect(() => {
     if (!q.data) return;
     qc.invalidateQueries({ queryKey: ["notifs"] });

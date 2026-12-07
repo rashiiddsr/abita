@@ -11,7 +11,7 @@ import { Button, Checkbox, FormRow, inputCls, Modal, ModalHead, Segmented, texta
 
 const TYPES: EmploymentType[] = ["tetap", "outsourcing", "magang"];
 
-/** "Semua karyawan" atau ringkasan kriteria penerima folder. */
+/** "Semua karyawan" (all staff) or a summary of the folder's recipient criteria. */
 export function audienceLabel(f: Pick<FolderOut, "units" | "employment_types">): string {
   const parts = [...f.units, ...f.employment_types.map((t) => tipe(t).label)];
   return parts.length ? parts.join(", ") : "Semua karyawan";

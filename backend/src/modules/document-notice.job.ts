@@ -1,4 +1,4 @@
-/** Cron (setiap jam): pemberitahuan file perusahaan yang menunggu tanggal tampil dan pengingat folder. Lihat domain/files.ts. */
+/** Cron (hourly): company file notices waiting for their visibility date, and folder reminders. See domain/files.ts. */
 import { Injectable } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { log } from "../common/logger";

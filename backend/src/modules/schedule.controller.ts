@@ -1,4 +1,4 @@
-/** Jadwal per unit: draf/terbit, pola & penerapan, hari libur, ekspor/impor roster, preferensi notifikasi Kepala Unit. */
+/** Schedule per unit: draft/published, patterns & application, holidays, roster export/import, Unit Head notification preferences. */
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { FileInterceptor } from "@nestjs/platform-express";
@@ -77,7 +77,7 @@ async function checkPattern(body: z.output<typeof PatternIn>, unit: string | nul
   if (body.sequence.every((x) => x === null)) throw new HttpError(422, "Pola harus memuat minimal satu shift.");
   const conds = [
     sql`lower(${schedulePatterns.name}) = ${body.name.trim().toLowerCase()}`,
-    // pola unit juga tidak boleh menyamai nama pola global agar tidak rancu saat dipilih
+    // unit patterns also may not reuse a global pattern name, to avoid confusion when picking
     unit === null ? isNull(schedulePatterns.unit) : or(isNull(schedulePatterns.unit), eq(schedulePatterns.unit, unit)),
   ];
   if (exclude !== null) conds.push(ne(schedulePatterns.id, exclude));
@@ -91,12 +91,12 @@ async function ownPattern(me: User, id: number): Promise<SchedulePattern> {
   return p;
 }
 
-@ApiTags("Admin · Jadwal")
+@ApiTags("Admin · Schedule")
 @Controller("admin")
 export class ScheduleController {
-  // ============================================================ status bulanan
+  // ============================================================ monthly status
 
-  /** Status jadwal per unit untuk satu bulan (default: bulan depan). */
+  /** Schedule status per unit for one month (default: next month). */
   @Get("schedule")
   @Returns(ScheduleMonth)
   @Roles("monitor")
@@ -113,7 +113,7 @@ export class ScheduleController {
     };
   }
 
-  /** Terbitkan jadwal unit untuk satu bulan: karyawan bisa melihatnya dan menerima notifikasi. */
+  /** Publish a unit's schedule for one month: staff can see it and receive a notification. */
   @Post("schedule/publish")
   @Returns(SchedulePeriod)
   @Roles("head")
@@ -143,7 +143,7 @@ export class ScheduleController {
     return period(unit, body.month);
   }
 
-  // ============================================================ preferensi notifikasi Kepala Unit
+  // ============================================================ Unit Head notification preferences
 
   @Get("me/notif-prefs")
   @Returns(KuNotifPrefs)
@@ -160,9 +160,9 @@ export class ScheduleController {
     return body;
   }
 
-  // ============================================================ pola jadwal
+  // ============================================================ schedule patterns
 
-  /** Admin SDM: pola global + pola semua unit (baca saja). Kepala Unit: pola global (baca saja) + pola unitnya. */
+  /** HR Admin: global patterns + all units' patterns (read-only). Unit Head: global patterns (read-only) + their units' patterns. */
   @Get("patterns")
   @Returns(SchedulePatternSchema, { list: true })
   @Roles("monitor")
@@ -175,7 +175,7 @@ export class ScheduleController {
     return Promise.all(rows.map((p) => patternOut(p, me)));
   }
 
-  /** Admin SDM membuat pola global; Kepala Unit membuat pola khusus unitnya. */
+  /** HR Admin creates global patterns; Unit Head creates patterns specific to their unit. */
   @Post("patterns")
   @Returns(SchedulePatternSchema, { status: 201 })
   @Roles("manager")
@@ -196,7 +196,7 @@ export class ScheduleController {
   async updatePattern(@Param("id", IdPipe) id: number, @Body({ schema: PatternIn }) body: z.output<typeof PatternIn>, @Me() me: User) {
     const p = await ownPattern(me, id);
     await checkPattern(body, p.unit, p.id);
-    // perubahan berlaku untuk penerapan berikutnya; penerapan lama menyimpan salinan urutannya
+    // changes apply to future applications; past applications keep a copy of their sequence
     await db().update(schedulePatterns).set({ name: body.name.trim(), sequence: body.sequence, active: body.active }).where(eq(schedulePatterns.id, id));
     return patternOut((await db().select().from(schedulePatterns).where(eq(schedulePatterns.id, id)))[0], me);
   }
@@ -211,14 +211,14 @@ export class ScheduleController {
     await db().delete(schedulePatterns).where(eq(schedulePatterns.id, id));
   }
 
-  // ============================================================ daftar jadwal & penerapan
+  // ============================================================ schedule list & application
 
-  /** Jadwal yang berlaku per karyawan + shift berikutnya. */
+  /** Current schedule per staff member + next shift. */
   @Get("schedule/index")
   @Returns(ScheduleIndexRow, { list: true })
   @Roles("monitor")
   async index(@Query("unit") unitQ: string | undefined, @Me() me: User) {
-    const units = unitFilter(me, unitQ); // Kepala Unit tanpa pilihan: semua unitnya
+    const units = unitFilter(me, unitQ); // Unit Head without a selection: all their units
     const staff = await db()
       .select()
       .from(users)
@@ -256,8 +256,8 @@ export class ScheduleController {
   }
 
   /**
-   * Terapkan pola jadwal (atau urutan shift khusus) ke karyawan unit.
-   * Tanpa tanggal akhir = pola baru mulai tanggal efektif; dengan tanggal akhir = isi rentang itu saja, pola berjalan tetap.
+   * Apply a schedule pattern (or a custom shift sequence) to the unit's staff.
+   * No end date = new pattern from the effective date; with an end date = fill only that range, the running pattern stays.
    */
   @Post("schedule/assign")
   @Returns(BulkResult)
@@ -291,7 +291,7 @@ export class ScheduleController {
     return { updated: changed, skipped };
   }
 
-  // ============================================================ hari libur
+  // ============================================================ holidays
 
   @Get("holidays")
   @Returns(Holiday, { list: true })
@@ -340,9 +340,9 @@ export class ScheduleController {
     await db().delete(holidayT).where(eq(holidayT.id, id));
   }
 
-  // ============================================================ ekspor / impor roster (Excel)
+  // ============================================================ roster export / import (Excel)
 
-  /** Roster bulanan: baris karyawan, kolom tanggal, isi kode shift. Juga template impor. */
+  /** Monthly roster: staff rows, date columns, shift codes in cells. Also the import template. */
   @Get("schedule/export")
   @Roles("monitor")
   async exportRoster(@Query("month") month: string, @Query("unit") unitQ: string | undefined, @Me() me: User, @Res() res: Response) {
@@ -388,21 +388,21 @@ export class ScheduleController {
     res.type(XLSX_MIME).send(await toBuffer(wb));
   }
 
-  /** Unggah roster dari template ekspor: kode shift per tanggal (L / kosong = libur). */
+  /** Upload a roster from the export template: shift code per date (L / empty = day off). */
   @Post("schedule/import")
   @Returns(ScheduleImportResult)
   @Roles("head")
   @HttpCode(200)
-  @Upload({ file: "file", unit: "Kepala Unit beberapa unit: unit jadwal ini (kosong = unit pertama)" }, ["file"])
+  @Upload({ file: "file", unit: "Unit Head of several units: this schedule's unit (empty = first unit)" }, ["file"])
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 5 * 1024 * 1024 + 1 } }))
   async importRoster(@UploadedFile() file: UploadFile | undefined, @Body() form: { unit?: string }, @Me() me: User) {
-    const unit = ownUnit(me, form?.unit || null); // Kepala Unit beberapa unit: unit yang sedang dipilih
+    const unit = ownUnit(me, form?.unit || null); // Unit Head of several units: the currently selected unit
     let rows: (string | number | null)[][], month: string, start: string, end: string;
     try {
       const wb = await readWorkbook(checkUpload(file));
       rows = sheetRows(wb.worksheets[0]);
       month = String(rows[1][1] ?? "").trim();
-      if (!zMonth.safeParse(month).success) throw new Error("bulan");
+      if (!zMonth.safeParse(month).success) throw new Error("month");
       [start, end] = bounds(month);
     } catch (e) {
       if (e instanceof HttpError) throw e;

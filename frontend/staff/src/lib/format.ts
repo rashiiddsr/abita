@@ -1,4 +1,4 @@
-/** Format tanggal & waktu (WIB, Asia/Jakarta) dan teks Indonesia. */
+/** Date & time formatting (WIB, Asia/Jakarta) and Indonesian text. */
 
 const TZ = "Asia/Jakarta";
 export const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
@@ -10,7 +10,7 @@ const parts = (d: Date) => {
   return o;
 };
 
-/** Tanggal hari ini (WIB) "YYYY-MM-DD". */
+/** Today's date (WIB) "YYYY-MM-DD". */
 export function todayWib(): string {
   const p = parts(new Date());
   return `${p.year}-${p.month}-${p.day}`;
@@ -35,7 +35,7 @@ export function shiftMonth(month: string, n: number) {
   return d.toISOString().slice(0, 7);
 }
 
-/** "08:05" dari waktu ISO (WIB). */
+/** "08:05" from an ISO timestamp (WIB). */
 export function fmtTime(iso: string | null | undefined): string {
   if (!iso) return "--:--";
   const p = parts(new Date(iso));
@@ -110,18 +110,18 @@ export function phoneDisplay(p: string | null | undefined) {
   return `+62 ${d.replace(/(\d{3})(\d{4})(\d+)/, "$1 $2 $3")}`;
 }
 
-// ------------------------------------------------------------------ keterlambatan
+// ------------------------------------------------------------------ lateness
 
-/** Menit terlambat sebenarnya (sebelum toleransi): waktu masuk (ISO) dibanding mulai shift (ISO). Masuk lebih awal = 0. */
+/** Actual minutes late (before tolerance): check-in time (ISO) vs. shift start (ISO). Early check-in = 0. */
 export function lateMinutes(checkIn: string | null | undefined, shiftStart: string | null | undefined): number {
   if (!checkIn || !shiftStart) return 0;
   return Math.max(0, Math.floor((Date.parse(checkIn) - Date.parse(shiftStart)) / 60000));
 }
 
-/** Mulai shift (ISO, WIB) dari tanggal "YYYY-MM-DD" dan jam "HH:MM[:SS]". */
+/** Shift start (ISO, WIB) from a "YYYY-MM-DD" date and an "HH:MM[:SS]" time. */
 export const shiftStartIso = (date: string, startTime: string) => `${date}T${hm(startTime)}:00+07:00`;
 
-/** Tepat waktu = biasa · terlambat dalam toleransi Admin SDM = kuning · melewati toleransi = merah. */
+/** On time = normal · late within the HR Admin tolerance = yellow · beyond the tolerance = red. */
 export function lateTone(mins: number, tolerance: number): "ok" | "warn" | "bad" {
   if (mins <= 0) return "ok";
   return mins <= tolerance ? "warn" : "bad";

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Camera, FolderOpen, ImageIcon, Info, LogOut, MessageCircle, Monitor, Moon, Sun, Trash2, UserCog } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "../lib/nav";
+import { AppFooter } from "../components/footer";
 import { useHelpdesk } from "../components/helpdesk";
 import { GradientHeader } from "../components/shell";
 import { Avatar, Card, ConfirmSheet, cx, DangerButton, ListGroup, ListRow, SectionLabel, Sheet, useToast } from "../components/ui";
@@ -114,6 +115,7 @@ export function ProfilePage() {
         <DangerButton className="mt-5" icon={<LogOut size={18} />} onClick={() => setAskLogout(true)}>
           Keluar
         </DangerButton>
+        <AppFooter className="mt-6" />
       </div>
 
       <Sheet open={photoSheet} onClose={() => setPhotoSheet(false)} title="Foto profil">
@@ -147,7 +149,7 @@ const Stat = ({ v, l }: { v: number | undefined; l: string }) => (
   </div>
 );
 
-/** Sakelar notifikasi push untuk perangkat ini. */
+/** Push notification toggle for this device. */
 function PushRow() {
   const toast = useToast();
   const [on, setOn] = useState<boolean | null>(null);

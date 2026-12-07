@@ -1,7 +1,7 @@
 /**
- * Tipe "di kabel": nilai yang boleh dikembalikan handler API untuk tipe respons T.
- * Date dari database diserialisasi menjadi string ISO oleh JSON, jadi field string boleh berupa Date.
- * Pemeta di API memakai `: Wire<User>` agar field yang hilang/salah nama/berlebih gagal saat compile.
+ * "On the wire" type: values an API handler may return for response type T.
+ * Dates from the database are serialized to ISO strings by JSON, so string fields may be a Date.
+ * API mappers use `: Wire<User>` so missing/misnamed/extra fields fail at compile time.
  */
 export type Wire<T> = T extends string
   ? string extends T

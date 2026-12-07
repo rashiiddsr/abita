@@ -14,7 +14,7 @@ import type { UnitOut } from "@/lib/types";
 export const Route = createFileRoute("/_app/units/")({ component: KelolaUnitPage });
 
 const PER_PAGE = 20;
-// Admin SDM mengelola unit (menu ⋮). Klik baris membuka detail unit.
+// HR Admin manages units (⋮ menu). Clicking a row opens the unit detail.
 const COLS_MANAGE = "grid-cols-[minmax(0,1.6fr)_minmax(0,1.6fr)_96px_48px]";
 const COLS_VIEW = "grid-cols-[minmax(0,1.6fr)_minmax(0,1.6fr)_96px]";
 

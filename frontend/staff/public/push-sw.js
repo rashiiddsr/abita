@@ -1,4 +1,4 @@
-/* Web Push ABiTA: dimuat oleh service worker aplikasi (sw.js, lewat importScripts di vite.config.ts). */
+/* ABiTA Web Push: loaded by the app's service worker (sw.js, via importScripts in vite.config.ts). */
 self.addEventListener("push", (event) => {
   let d = {};
   try {
@@ -19,7 +19,7 @@ self.addEventListener("push", (event) => {
   );
 });
 
-// ketuk notifikasi: buka aplikasi yang sudah terbuka (pindah ke halamannya) atau buka jendela baru
+// notification tap: focus the already-open app (navigate it to the page) or open a new window
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = new URL((event.notification.data && event.notification.data.url) || "/staff/notifications", self.location.origin).href;

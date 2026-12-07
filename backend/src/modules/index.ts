@@ -15,38 +15,38 @@ import { ReportsController } from "./reports.controller";
 import { ScheduleController } from "./schedule.controller";
 import { StaffIoController } from "./staff-io.controller";
 
-/** Status (health) & aliran real-time (SSE). */
+/** Status (health) & real-time stream (SSE). */
 @Module({ controllers: [HealthController, RealtimeController] })
 export class SystemModule {}
 
-/** Masuk, keluar, lupa kata sandi (+ cron antrean kata sandi baru), konfigurasi publik, profil sesi (/me). */
+/** Sign in, sign out, forgot password (+ new-password queue cron), public config, session profile (/me). */
 @Module({ controllers: [AuthController], providers: [PasswordResetJob] })
 export class AuthModule {}
 
-/** Akun karyawan: profil, jadwal, notifikasi, pengajuan izin/sakit & tukar shift. */
+/** Staff account: profile, schedule, notifications, leave/sick leave & shift swap requests. */
 @Module({ controllers: [MeController] })
 export class MeModule {}
 
-/** Pendaftaran & verifikasi wajah, check in/out (+ cron pengingat check out). */
+/** Face enrollment & verification, check in/out (+ check-out reminder cron). */
 @Module({ controllers: [PresenceController], providers: [CheckoutReminderJob] })
 export class PresenceModule {}
 
 /**
- * Dasbor Admin SDM & Kepala Unit.
- * Urutan penting: /admin/staff/export & /staff/template (StaffIo) harus terdaftar sebelum /admin/staff/:id (Console).
+ * HR Admin & Unit Head dashboard.
+ * Order matters: /admin/staff/export & /staff/template (StaffIo) must be registered before /admin/staff/:id (Console).
  */
 @Module({ controllers: [StaffIoController, AdminController, HrController, ConsoleController] })
 export class AdminModule {}
 
-/** Jadwal bulanan, pola shift, hari libur. */
+/** Monthly schedule, shift patterns, holidays. */
 @Module({ controllers: [ScheduleController] })
 export class ScheduleModule {}
 
-/** Laporan & ekspor Excel/PDF. */
+/** Reports & Excel/PDF export. */
 @Module({ controllers: [ReportsController] })
 export class ReportsModule {}
 
-/** Dokumen: file perusahaan & file karyawan (+ cron pemberitahuan & pengingat). */
+/** Documents: company files & staff files (+ notice & reminder cron). */
 @Module({ controllers: [FilesController], providers: [DocumentNoticeJob] })
 export class FilesModule {}
 

@@ -14,11 +14,11 @@ export function UnitForm({ unit, onClose }: { unit: UnitOut | null; onClose: () 
   const toast = useToast();
   const edit = !!unit;
   const [name, setName] = useState(unit?.name ?? "");
-  // satu baris per Kepala Unit ("" = baris baru yang belum dipilih)
+  // one row per Unit Head ("" = new row not chosen yet)
   const [heads, setHeads] = useState<string[]>(unit?.heads.length ? unit.heads.map((h) => String(h.id)) : [""]);
   const [err, setErr] = useState<string | null>(null);
   const list = useQuery({ queryKey: ["users", "unit_head"], queryFn: () => api<User[]>("/api/v1/admin/users", { query: { role: "unit_head" } }) });
-  // unit lain yang sudah dipimpin, ditampilkan sebagai keterangan pilihan
+  // other units already led, shown as an option hint
   const others = (h: User) => h.head_units.filter((n) => n !== unit?.name);
   const pickable = (list.data ?? []).filter((h) => h.is_active !== false);
   const optionsFor = (row: number) =>
@@ -97,7 +97,7 @@ export function UnitForm({ unit, onClose }: { unit: UnitOut | null; onClose: () 
   );
 }
 
-/** Konfirmasi hapus unit (ditolak server bila unit masih punya karyawan). */
+/** Confirm unit deletion (the server rejects it if the unit still has staff). */
 export function DeleteUnitModal({ unit, onClose, onDeleted }: { unit: UnitOut; onClose: () => void; onDeleted?: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();

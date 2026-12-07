@@ -1,4 +1,4 @@
-/** Endpoint karyawan yang masuk: profil, rekap, jadwal, notifikasi, izin/sakit, tukar shift. */
+/** Signed-in staff endpoints: profile, recap, schedule, notifications, leave/sick leave, shift swaps. */
 import { randomBytes } from "node:crypto";
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Post, Put, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { ApiConsumes, ApiTags } from "@nestjs/swagger";
@@ -27,7 +27,7 @@ import {
   User as UserSchema,
   zDay,
 } from "../shared";
-import { hashPassword, inScope, verifyPassword } from "../core/auth";
+import { hashPassword, inScope, sessionVia, verifyPassword } from "../core/auth";
 import { settings } from "../core/config";
 import { HttpError } from "../core/http";
 import { getSetting } from "../core/settings";
@@ -70,7 +70,7 @@ export async function emailTaken(email: string | null, excludeId: number | null)
   return !!r;
 }
 
-/** limit/offset + header X-Total-Count. */
+/** limit/offset + X-Total-Count header. */
 export async function paged<T>(res: Response, total: number, rows: T[]) {
   res.setHeader("X-Total-Count", String(total));
   return rows;
@@ -90,14 +90,14 @@ const RECAP_STATUS: Record<string, string> = {
 const PRESENT = new Set(["hadir", "telat", "selesai", "tanpa_pulang"]);
 const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
-/** Menit terlambat sebenarnya (sebelum toleransi) dari jam masuk "HH:MM" dan jam mulai shift; masuk lebih awal = 0. */
+/** Actual minutes late (before tolerance) from check-in "HH:MM" and the shift start time; early check-in = 0. */
 function lateBy(checkIn: string | null | undefined, start: string | null | undefined): number {
   if (!checkIn || !start) return 0;
   const d = (toMin(checkIn) - toMin(start) + 1440) % 1440;
-  return d > 720 ? 0 : d; // > 12 jam = masuk sebelum jam mulai (melewati tengah malam)
+  return d > 720 ? 0 : d; // > 12 hours = checked in before the start time (across midnight)
 }
 
-/** Rekap kehadiran satu karyawan untuk rentang [from, to] (sampai hari ini). */
+/** Attendance recap for one staff member over [from, to] (up to today). */
 async function myRecap(user: User, from: string, to: string) {
   if (!zDay.safeParse(from).success || !zDay.safeParse(to).success || to < from || diffDays(to, from) > 366) throw new HttpError(422, "Rentang tanggal tidak valid (maks. 1 tahun).");
   const t = today();
@@ -122,10 +122,10 @@ async function myRecap(user: User, from: string, to: string) {
   };
 }
 
-@ApiTags("Akun saya")
+@ApiTags("My account")
 @Controller()
 export class MeController {
-  // ------------------------------------------------------------------ profil
+  // ------------------------------------------------------------------ profile
 
   @Put("me/profile")
   @Returns(UserSchema)
@@ -139,7 +139,7 @@ export class MeController {
     return userOut({ ...user, ...set });
   }
 
-  /** Foto profil — hanya tampilan, TIDAK dipakai untuk verifikasi wajah. */
+  /** Profile photo — display only, NOT used for face verification. */
   @Post("me/avatar")
   @Returns(UserSchema)
   @HttpCode(200)
@@ -178,29 +178,34 @@ export class MeController {
   @Post("me/password")
   @HttpCode(204)
   async password(@Body({ schema: PasswordIn }) body: z.output<typeof PasswordIn>, @Me() user: User, @Res({ passthrough: true }) res: Response) {
-    if (!(await verifyPassword(body.old_password, user.passwordHash))) throw new HttpError(400, "Kata sandi lama salah.");
-    if (body.old_password === body.new_password) throw new HttpError(422, "Kata sandi baru harus berbeda dari kata sandi lama.");
+    // first password after Sign in with Google: Google already proved the person owns the account email,
+    // and they never saw the temporary password, so the current password is not asked
+    const firstViaGoogle = !!user.mustChangePassword && sessionVia(user) === "google";
+    if (!firstViaGoogle) {
+      if (!(await verifyPassword(body.old_password, user.passwordHash))) throw new HttpError(400, "Kata sandi lama salah.");
+      if (body.old_password === body.new_password) throw new HttpError(422, "Kata sandi baru harus berbeda dari kata sandi lama.");
+    }
     if (!(/\p{L}/u.test(body.new_password) && /\d/.test(body.new_password))) throw new HttpError(422, "Kata sandi baru harus memuat huruf dan angka.");
     await db()
       .update(users)
       .set({ passwordHash: await hashPassword(body.new_password), mustChangePassword: false, sessionVersion: sql`${users.sessionVersion} + 1` })
       .where(eq(users.id, user.id));
-    await closePasswordRequests(user.id); // kata sandi dari Lupa kata sandi tidak dikirim ulang lagi
-    // perangkat lain keluar; perangkat ini tetap masuk dengan sesi baru
+    await closePasswordRequests(user.id); // the forgot-password password is no longer resent
+    // other devices are signed out; this device stays signed in with a new session
     const [fresh] = await db().select().from(users).where(eq(users.id, user.id));
     setSession(res, fresh, true, fresh.role === "staff");
   }
 
-  // ------------------------------------------------------------------ rekap & jadwal
+  // ------------------------------------------------------------------ recap & schedule
 
-  /** Rekap kehadiran sendiri untuk rentang tanggal (maks. 1 tahun): ringkasan + per hari. Menu Shift › Rekap. */
+  /** Own attendance recap for a date range (max 1 year): summary + per day. Menu Shift › Rekap (Recap). */
   @Get("me/recap")
   @Returns(MyRecap)
   async recap(@Query("from") from: string, @Query("to") to: string, @Me() user: User) {
     return myRecap(user, from, to);
   }
 
-  /** Unduh rekap kehadiran sendiri sebagai PDF (default) atau Excel (`format=xlsx`). */
+  /** Download own attendance recap as PDF (default) or Excel (`format=xlsx`). */
   @Get("me/recap/export")
   async recapExport(@Query("from") from: string, @Query("to") to: string, @Query("format") format: string | undefined, @Me() user: User, @Res() res: Response) {
     if (format && format !== "pdf" && format !== "xlsx") throw new HttpError(422, "Format harus pdf atau xlsx.");
@@ -275,7 +280,7 @@ export class MeController {
     return rows.filter((r) => published.get(monthKey(r.a.date))).map((r) => ({ date: r.a.date, user_id: r.a.userId, shift: shiftTypeOut(r.t), pending_swap: pending.has(r.a.date) }));
   }
 
-  /** Hari libur dalam rentang (tab Jadwal aplikasi karyawan). */
+  /** Holidays in the range (Jadwal (Schedule) tab of the staff app). */
   @Get("holidays")
   @Returns(PublicHoliday, { list: true })
   async holidays(@Query("from") from: string, @Query("to") to: string) {
@@ -284,11 +289,11 @@ export class MeController {
     return [...(await holidays(from, to))].sort().map(([date, name]) => ({ date, name }));
   }
 
-  // ------------------------------------------------------------------ notifikasi
+  // ------------------------------------------------------------------ notifications
 
-  // ============================================================ Web Push (aplikasi karyawan)
+  // ============================================================ Web Push (staff app)
 
-  /** Kunci publik VAPID untuk berlangganan + jumlah perangkat akun ini yang menerima push. */
+  /** VAPID public key for subscribing + number of this account's devices receiving push. */
   @Get("me/push")
   @Returns(PushConfig)
   async pushConfig(@Me() me: User) {
@@ -297,7 +302,7 @@ export class MeController {
     return { public_key: (await vapidKeys()).publicKey, devices: n };
   }
 
-  /** Daftarkan perangkat/browser ini untuk notifikasi push. */
+  /** Register this device/browser for push notifications. */
   @Post("me/push")
   @HttpCode(204)
   async pushSubscribe(@Body({ schema: PushSubscribeIn }) body: z.output<typeof PushSubscribeIn>, @Me() me: User, @Headers("user-agent") ua: string | undefined) {
@@ -305,7 +310,7 @@ export class MeController {
     await saveSubscription(me.id, body, ua || null);
   }
 
-  /** Berhenti menerima push di perangkat/browser ini. */
+  /** Stop receiving push on this device/browser. */
   @Post("me/push/unsubscribe")
   @HttpCode(204)
   async pushUnsubscribe(@Body({ schema: PushUnsubscribeIn }) body: z.output<typeof PushUnsubscribeIn>, @Me() me: User) {
@@ -332,7 +337,7 @@ export class MeController {
       .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)));
   }
 
-  /** Detail satu notifikasi milik sendiri; dibuka = otomatis ditandai dibaca. */
+  /** Detail of one own notification; opening it marks it as read automatically. */
   @Get("me/notifications/:id")
   @Returns(AppNotification)
   async notification(@Param("id", IdPipe) id: number, @Me() user: User) {
@@ -353,7 +358,7 @@ export class MeController {
     if (!n.readAt) await db().update(notifications).set({ readAt: new Date() }).where(eq(notifications.id, id));
   }
 
-  // ------------------------------------------------------------------ izin / sakit
+  // ------------------------------------------------------------------ leave / sick leave
 
   @Get("me/leaves")
   @Returns(LeaveOut, { list: true })
@@ -392,7 +397,7 @@ export class MeController {
     return (await leavesOut([lv], false))[0];
   }
 
-  /** Batalkan izin/sakit sendiri: yang masih menunggu, atau yang sudah disetujui selama tanggalnya belum dimulai. */
+  /** Cancel own leave/sick leave: pending ones, or approved ones whose dates haven't started yet. */
   @Post("me/leaves/:id/cancel")
   @Returns(LeaveOut)
   @HttpCode(200)
@@ -421,7 +426,7 @@ export class MeController {
     res.type(lv.attachmentMime ?? "application/octet-stream").send(data);
   }
 
-  // ------------------------------------------------------------------ tukar shift
+  // ------------------------------------------------------------------ shift swaps
 
   @Get("me/swaps")
   @Returns(SwapOut, { list: true })
@@ -438,7 +443,7 @@ export class MeController {
     return paged(res, n, await swapsOut(rows, { viewer: user }));
   }
 
-  /** Rekan satu unit yang bisa diajak tukar beserta shift mereka pada tanggal tujuan. */
+  /** Same-unit colleagues available to swap with, plus their shift on the target date. */
   @Get("me/swap-candidates")
   @Returns(SwapCandidate, { list: true })
   async swapCandidates(@Query("date") d1: string, @Query("target_date") d2: string | undefined, @Me() user: User) {
@@ -460,7 +465,7 @@ export class MeController {
         toShiftTypeId: theirs.shiftTypeId,
         targetUserId: target.id,
         targetDate: d2,
-        peerStatus: null, // tanpa persetujuan rekan: langsung ke Kepala Unit
+        peerStatus: null, // no colleague approval: goes straight to the Unit Head
         reason: body.reason.trim(),
       })
       .$returningId();
@@ -471,7 +476,7 @@ export class MeController {
     return swapOut(s, await swapCtx([s]), { viewer: user });
   }
 
-  /** Pengajuan lama yang masih menunggu rekan: rekan menerima / menolak. Pengajuan baru langsung ke Kepala Unit. */
+  /** Legacy requests still awaiting a colleague: the colleague accepts / declines. New requests go straight to the Unit Head. */
   @Post("me/swaps/:id/respond")
   @Returns(SwapOut)
   @HttpCode(200)
@@ -500,7 +505,7 @@ export class MeController {
     const s = await getSwap(id).catch(() => null);
     if (!s || s.userId !== user.id) throw new HttpError(404, "Pengajuan tidak ditemukan.");
     if (s.status !== "pending") throw new HttpError(409, "Pengajuan ini sudah diproses.");
-    const wasReview = stage(s) === "review"; // rekan sudah menerima: Kepala Unit sudah diberi tahu
+    const wasReview = stage(s) === "review"; // colleague already accepted: the Unit Head has been notified
     await db().update(swapRequests).set({ status: "cancelled" }).where(eq(swapRequests.id, id));
     const after = { ...s, status: "cancelled" };
     const sum = await summaryOf(after);
@@ -526,7 +531,7 @@ async function validateLeave(user: User, kind: string, start: string, end: strin
     if (start < addDays(t, -7)) throw new HttpError(422, "Pengajuan sakit maksimal 7 hari ke belakang.");
   } else {
     if (start < t) throw new HttpError(422, "Izin tidak bisa diajukan untuk tanggal yang sudah lewat.");
-    // izin hari ini hanya sebelum shift dimulai; setelah itu ketidakhadiran tidak bisa diubah menjadi izin
+    // leave for today only before the shift starts; after that an absence can't be turned into leave
     const sh = start === t ? await shiftFor(user.id, t) : null;
     if (sh) {
       const [begin] = shiftWindow(t, sh.shiftType.startTime, sh.shiftType.endTime);
@@ -539,7 +544,7 @@ async function validateLeave(user: User, kind: string, start: string, end: strin
     .where(and(eq(leaveRequests.userId, user.id), inArray(leaveRequests.status, ["pending", "approved"]), lte(leaveRequests.startDate, end), gte(leaveRequests.endDate, start)))
     .limit(1);
   if (overlap) throw new HttpError(409, "Sudah ada pengajuan lain pada tanggal tersebut.");
-  // satu tanggal satu keadaan: hari yang sudah diabsen tidak bisa sekaligus izin/sakit
+  // one state per date: a day already attended can't also be leave/sick leave
   const attended = await attendedDays(user.id, start, end);
   if (attended.length)
     throw new HttpError(409, `Anda sudah absen pada ${fmtD(attended[0])}; ${kind} tidak bisa diajukan untuk tanggal itu. Bila sakit di tengah shift, minta Kepala Unit mengoreksi jam pulang.`);
@@ -565,7 +570,7 @@ async function saveAttachment(f: UploadFile): Promise<[string, string]> {
   return [await saveFile(`leaves/${randomBytes(16).toString("hex")}${MIME_EXT[mime]}`, f.buffer), mime];
 }
 
-/** Web Push hanya untuk akun karyawan (aplikasi /staff). */
+/** Web Push is only for staff accounts (/staff app). */
 function staffOnly(me: User) {
   if (me.role !== "staff") throw new HttpError(403, "Notifikasi push hanya untuk aplikasi karyawan.");
 }

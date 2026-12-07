@@ -5,9 +5,9 @@
  *   1. .env              created from .env.example (random JWT_SECRET) if missing
  *   2. dependencies      `npm install` if node_modules is missing or outdated
  *   3. MySQL             started from XAMPP if not running (Apache too, for phpMyAdmin)
- *   4. database          created if missing; tables pushed; default Admin SDM account if empty
+ *   4. database          created if missing; tables pushed; default HR Admin account if empty
  *   5. port              API_PORT (3001) checked; the program holding a busy port is named
- *   6. API               NestJS in watch mode on :3001 (the frontend folder runs separately and proxies /api here)
+ *   6. API               NestJS in watch mode on :3001 (the frontend runs separately and calls it at API_URL)
  *
  * Flags: --no-xampp (don't start XAMPP services), --no-seed (never seed), --check (run checks only).
  */
@@ -133,7 +133,7 @@ if (!tables) {
 const countUsers = async () => (await conn.query(`SELECT COUNT(*) n FROM \`${dbName}\`.users`).catch(() => [[{ n: 0 }]]))[0][0].n;
 let users = await countUsers();
 if (!users && !args.has("--no-seed")) {
-  info("Database is empty; adding the default Admin SDM account…");
+  info("Database is empty; adding the default HR Admin account…");
   run("npm run db:seed --silent");
   users = await countUsers();
 }
@@ -183,7 +183,7 @@ const api = `http://localhost:${ports.api}`;
 console.log(`
   ${c(1, "API")}       ${c(36, `${api}/api/v1`)}
   ${c(1, "API docs")}  ${c(36, `${api}/api/docs`)}
-  ${c(90, "Frontend: npm run dev di folder frontend (http://localhost:3000). Ctrl+C to stop")}
+  ${c(90, "Frontend: npm run dev in the frontend folder (http://localhost:3000). Ctrl+C to stop")}
 `);
 const child = spawn("npm run dev:watch --silent", { cwd: ROOT, stdio: "inherit", shell: true });
 // Ctrl+C reaches the child directly (same console); stay alive until it has stopped

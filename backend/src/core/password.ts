@@ -1,8 +1,8 @@
 /**
- * bcrypt di worker thread. bcryptjs murni JavaScript: satu login (cost 12) memakai ~270 ms CPU dan, bila dijalankan
- * di thread utama, membekukan seluruh API (termasuk check in) selama itu. Di sini hash/compare dikerjakan oleh
- * kumpulan worker kecil sehingga thread utama tetap melayani permintaan lain saat jam sibuk.
- * Saat dijalankan dari sumber TypeScript (tsx: seed, skrip) worker tidak tersedia -> langsung di thread ini.
+ * bcrypt in worker threads. bcryptjs is pure JavaScript: one login (cost 12) takes ~270 ms of CPU and, when run
+ * on the main thread, freezes the whole API (check-in included) for that long. Here hash/compare runs on a
+ * small worker pool so the main thread keeps serving other requests during peak hours.
+ * When run from TypeScript source (tsx: seed, scripts) workers are unavailable -> runs on this thread.
  */
 import os from "node:os";
 import { isMainThread, parentPort, Worker } from "node:worker_threads";
@@ -13,7 +13,7 @@ type Reply = { id: number; ok: boolean; value?: string | boolean; error?: string
 
 const COST = 12;
 
-// ------------------------------------------------------------------ sisi worker
+// ------------------------------------------------------------------ worker side
 if (!isMainThread && parentPort) {
   const port = parentPort;
   port.on("message", async (j: Job) => {
@@ -26,7 +26,7 @@ if (!isMainThread && parentPort) {
   });
 }
 
-// ------------------------------------------------------------------ sisi thread utama
+// ------------------------------------------------------------------ main thread side
 const SIZE = Math.max(1, Math.min(4, os.availableParallelism() - 1));
 const canSpawn = isMainThread && __filename.endsWith(".js");
 type Slot = { w: Worker; ids: Set<number> };
@@ -38,7 +38,7 @@ function workers() {
   if (pool) return pool;
   pool = Array.from({ length: SIZE }, () => {
     const w = new Worker(__filename);
-    w.unref(); // tidak menahan proses tetap hidup saat dimatikan
+    w.unref(); // does not keep the process alive on shutdown
     const slot: Slot = { w, ids: new Set() };
     w.on("message", (r: Reply) => {
       slot.ids.delete(r.id);
@@ -48,7 +48,7 @@ function workers() {
       if (r.ok) p.resolve(r.value!);
       else p.reject(new Error(r.error));
     });
-    // worker mati: pekerjaannya gagal (bukan menggantung), kumpulan dibuat ulang pada permintaan berikutnya
+    // worker died: its jobs fail (rather than hang), the pool is rebuilt on the next request
     const fail = () => {
       if (pool?.includes(slot)) for (const other of pool) if (other !== slot) void other.w.terminate();
       pool = null;

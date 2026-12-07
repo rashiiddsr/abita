@@ -1,8 +1,8 @@
 /**
- * Web Push untuk aplikasi karyawan: notifikasi muncul di HP/komputer walau aplikasi ditutup.
- * Kunci VAPID dari .env (VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY) atau dibuat sekali dan disimpan di app_settings.
- * Pesan dienkripsi web-push (generateRequestDetails) lalu dikirim dengan fetch; langganan yang sudah tidak berlaku
- * (404/410 dari layanan push) dihapus.
+ * Web Push for the staff app: notifications appear on the phone/computer even when the app is closed.
+ * VAPID keys come from .env (VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY) or are generated once and stored in app_settings.
+ * Messages are encrypted by web-push (generateRequestDetails) then sent with fetch; subscriptions that are no longer valid
+ * (404/410 from the push service) are deleted.
  */
 import { and, eq, inArray } from "drizzle-orm";
 import webpush from "web-push";
@@ -16,7 +16,7 @@ const KEY = "push_vapid";
 type Vapid = { publicKey: string; privateKey: string };
 let cached: Vapid | null = null;
 
-/** Kunci VAPID (dibuat sekali bila belum ada). */
+/** VAPID keys (generated once if missing). */
 export async function vapidKeys(): Promise<Vapid> {
   if (cached) return cached;
   if (settings.VAPID_PUBLIC_KEY && settings.VAPID_PRIVATE_KEY) return (cached = { publicKey: settings.VAPID_PUBLIC_KEY, privateKey: settings.VAPID_PRIVATE_KEY });
@@ -25,11 +25,11 @@ export async function vapidKeys(): Promise<Vapid> {
   if (saved?.publicKey && saved.privateKey) return (cached = saved);
   const keys = webpush.generateVAPIDKeys();
   await db().insert(appSettings).values({ key: KEY, value: { v: keys } }).onDuplicateKeyUpdate({ set: { key: KEY } });
-  const [again] = await db().select().from(appSettings).where(eq(appSettings.key, KEY)); // proses lain mungkin lebih dulu menyimpan
+  const [again] = await db().select().from(appSettings).where(eq(appSettings.key, KEY)); // another process may have saved first
   return (cached = (again?.value?.v as Vapid) ?? keys);
 }
 
-/** "mailto:" atau URL https situs (wajib bagi layanan push Apple/Google). */
+/** "mailto:" or the site's https URL (required by Apple/Google push services). */
 function subject(): string {
   if (settings.VAPID_SUBJECT) return settings.VAPID_SUBJECT;
   return /^https:\/\//.test(settings.PUBLIC_APP_URL) ? settings.PUBLIC_APP_URL : "mailto:noreply@abita.local";
@@ -37,7 +37,7 @@ function subject(): string {
 
 export type PushPayload = { title: string; body: string; url: string; tag?: string };
 
-/** Kirim ke semua perangkat milik pengguna. Mengembalikan jumlah yang terkirim. */
+/** Send to all of the user's devices. Returns the number sent. */
 export async function pushToUser(userId: number, payload: PushPayload): Promise<number> {
   const subs = await db().select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
   if (!subs.length) return 0;
@@ -53,7 +53,7 @@ export async function pushToUser(userId: number, payload: PushPayload): Promise<
       });
       const res = await fetch(req.endpoint, { method: req.method, headers: req.headers as Record<string, string>, body: req.body ? new Uint8Array(req.body) : undefined, signal: AbortSignal.timeout(10_000) });
       if (res.status === 404 || res.status === 410) {
-        await db().delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id)); // langganan kedaluwarsa / dicabut
+        await db().delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id)); // subscription expired / revoked
       } else if (res.ok) {
         sent++;
         await db().update(pushSubscriptions).set({ lastUsedAt: new Date() }).where(eq(pushSubscriptions.id, s.id));
@@ -67,7 +67,7 @@ export async function pushToUser(userId: number, payload: PushPayload): Promise<
   return sent;
 }
 
-/** Push untuk notifikasi yang baru dibuat (hanya akun karyawan). Membuka detail notifikasi di aplikasi saat diketuk. */
+/** Push for newly created notifications (staff accounts only). Opens the notification detail in the app when tapped. */
 export async function pushNotifications(ids: number[]): Promise<void> {
   if (!ids.length) return;
   const rows = await db()
@@ -78,7 +78,7 @@ export async function pushNotifications(ids: number[]): Promise<void> {
   for (const n of rows) await pushToUser(n.userId, { title: n.title, body: n.body ?? "", url: `/staff/notifications/${n.id}`, tag: `n${n.id}` });
 }
 
-/** Simpan / perbarui langganan perangkat (endpoint yang sama pindah ke akun yang sedang masuk). */
+/** Save / update a device subscription (the same endpoint moves to the currently signed-in account). */
 export async function saveSubscription(userId: number, sub: { endpoint: string; keys: { p256dh: string; auth: string } }, userAgent: string | null) {
   await db()
     .insert(pushSubscriptions)

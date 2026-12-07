@@ -1,14 +1,14 @@
 @import "tailwindcss" source("..");
 
-/* Token desain "Presensi Admin" (RS Awal Bros Botania) */
+/* Design tokens for "Presensi Admin" (RS Awal Bros Botania) */
 @theme {
   --font-sans: "Inter Variable", system-ui, sans-serif;
 
   --color-bg: #f6f7f9;
   --color-card: #ffffff;
   --color-field: #ffffff; /* input, select, search */
-  --color-raised: #ffffff; /* segmen terpilih, elemen terangkat */
-  --color-strong: #0d1726; /* chip/tab aktif */
+  --color-raised: #ffffff; /* selected segment, raised elements */
+  --color-strong: #0d1726; /* active chip/tab */
   --color-on-strong: #ffffff;
   --color-sidebar: #004650;
   --color-sidebar-line: transparent;
@@ -47,7 +47,7 @@
   --shadow-pop: 0 12px 32px rgba(16, 24, 40, 0.12), 0 0 0 1px #e7ebef;
 }
 
-/* Tema gelap: data-theme="dark", atau ikut sistem bila tidak dipaksa terang */
+/* Dark theme: data-theme="dark", or follow the system unless light is forced */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
@@ -161,7 +161,7 @@ textarea::placeholder {
   background: linear-gradient(180deg, #004650 0%, #007a87 72%, #0b95a2 100%);
 }
 
-/* Tema gelap: teal redup, tidak menyilaukan di samping panel gelap */
+/* Dark theme: muted teal, not glaring next to dark panels */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .bg-hero {
     background: linear-gradient(180deg, #0a2a31 0%, #0c3a42 70%, #0e4750 100%);
@@ -207,7 +207,7 @@ textarea::placeholder {
   animation: rise 0.22s cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 
-/* Badge/ikon berwarna: --tone-bg/--tone-fg/--tone-dk dari toneStyle(); di tema gelap jadi isian transparan + teks terang */
+/* Colored badges/icons: --tone-bg/--tone-fg/--tone-dk from toneStyle(); in the dark theme they become a transparent fill + light text */
 [style*="--tone-fg"] {
   background: var(--tone-bg);
   color: var(--tone-fg);
@@ -225,7 +225,7 @@ textarea::placeholder {
   color: color-mix(in srgb, var(--tone-dk, var(--tone-fg)) 62%, #ffffff);
 }
 
-/* #root (Vite) tidak membuat kotak: halaman berperilaku sebagai anak langsung <body> */
+/* #root (Vite) generates no box: the page behaves as a direct child of <body> */
 #root {
   display: contents;
 }
